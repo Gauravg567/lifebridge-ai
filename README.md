@@ -12,7 +12,7 @@ LifeBridge AI is a stateless, pan-India emergency and disaster decision-support 
 ## 1. Official Challenge Alignment
 
 - **Challenge:** From Chaos to Action: The Gemini Life Bridge
-- **Chosen Vertical (Provisional):** **Emergency and Disaster Response** (`emergency_and_disaster_response`, configurable in [`modules/incident_categories.json`](modules/incident_categories.json)). *Note: Because the official competition vertical list was not supplied in the workspace brief, this vertical is flagged as provisional in the configuration, API responses, and UI pending confirmation before final submission.*
+- **Chosen Vertical (Provisional):** **Emergency and Disaster Response** (`emergency_and_disaster_response`, configurable in [`modules/incident_categories.json`](modules/incident_categories.json)). *Note: Because the official competition vertical list was not supplied in the workspace brief, this vertical is flagged as provisional in the configuration and API responses pending confirmation before final submission.*
 - **Primary Persona:** Ordinary citizens anywhere in India (all **28 States and 8 Union Territories**) facing stressful, ambiguous, or potentially dangerous situations.
 
 ---
@@ -27,7 +27,7 @@ People experiencing emergencies rarely write clean reports. Messages are messy, 
 2. **14-Stage Deterministic Verification Engine:** Gemini is used for structured extraction; final action instructions and verification status come from the backend, not free-form model advice. Backend verification checks input evidence quotes, sanitizes unauthorized phone numbers, resolves multi-hazard conflicts (e.g., suppressing earthquake "stay indoors" when active fire evacuation is needed), enforces source review expiry dates, and withholds regional actions if location applicability cannot be confirmed.
 3. **Risk Reasoning Graph (RRG):** Interactive visualization of reported danger indicators and advisory urgency; select a node to inspect its evidence.
 4. **Evidence Intelligence Graph:** Inspect matched report excerpts and the source references associated with approved actions. These are traceability views, not proof of causality or independent fact verification.
-5. **Next Best Questions:** Non-blocking safety-focused clarifications and an experimental reassessment interface. Follow-up context retention for media-only incidents has a known defect; see limitations.
+5. **Next Best Questions:** Non-blocking safety-focused clarifications and an experimental reassessment interface. Media-first updates require explicit user confirmation of incident context; unchanged attachment observations can be reused. Contextual question filtering removes only narrowly defined duplicate or already answered prompts.
 6. **Resilience During AI Outages & Brief Disconnections:** Provides always-accessible click-to-call **112** (`tel:112`), immediate pre-Gemini safety screening, and a zero-AI **Manual Emergency Fallback** backed by preloaded curated pan-India guidance.
 7. **Multimodal evidence:** A unified attachment composer, local media previews, per-attachment relevance assessment, comparison with typed reports, and conditional source-linked precautions. Media observations remain explicitly unconfirmed.
 
@@ -54,7 +54,7 @@ People experiencing emergencies rarely write clean reports. Messages are messy, 
 
 ### Planned / Future Scope
 - Video and live traffic/weather feeds; not implemented.
-- Reliable follow-up context retention, media retry handling, and independently reviewed action-level evidence.
+- Independent action-level evidence review and broader live outage/follow-up coverage.
 - Additional regional Indian language packs beyond English, Hindi, and Hinglish.
 
 ---
@@ -204,6 +204,7 @@ pytest tests/test_gemini_service.py::test_live_gemini_integration_optional -q
 # Static lint & security checks
 ruff check .
 bandit -r app.py config.py schemas.py services
+node --test tests/test_media_reliability.cjs tests/test_final_questions.cjs
 pip-audit -r requirements.txt
 ```
 
@@ -211,19 +212,22 @@ pip-audit -r requirements.txt
 
 | Check | Observed result |
 |---|---|
-| Network-independent pytest suite, final upgrade | 98 passed, 1 deselected (1.67 s) |
+| Network-independent pytest, reliability patch (local) | 107 passed, 1 deselected (1.69 s) |
+| Optional live text integration (local retest) | 1 passed (2.96 s) |
+| JavaScript reliability tests, final refinement (isolated) | 15 passed; final local rerun pending |
+| Browser simulation, final refinement | Text, media, follow-up, graphs, failure and manual fallback; responsive at 390/768/1440 px |
 | Ruff | All checks passed |
-| Bandit | No findings in 3,004 lines scanned |
+| Bandit | No findings in 3,027 lines scanned (reliability patch) |
 | Gitleaks history scan | No leaks detected in 3 commits |
 | Tracked file size before documentation update | 45 files; 0.418 MiB |
 | Branch | `main` |
 | Vercel deployment | Production Ready, commit `09cd6d1`, 13 s build |
 | Live text, image, MP3, MPEG and mixed inputs | Successful examples observed during development |
-| Final live media reliability | Intermittent upstream errors (HTTP 503); not fully validated |
-| Final follow-up context | Known failure on media-first reports |
+| Live media reliability | Local media analysis succeeded after reliability patch; upstream errors remain possible |
+| Follow-up context | Corrected in tested flood scenario; reliability and question-filter tests pass |
 | Public homepage | Accessible at the stable Vercel URL |
 
-The optional live Gemini test was excluded from the latest automated run; it passed on an earlier revision but also encountered DNS failures during development. The recorded results are not a claim of full end-to-end coverage or security certification. An automated accessibility audit and final dependency audit are not established for the final revision.
+The live text integration passed after local DNS connectivity was restored. The latest frontend refinement was tested with simulated API responses; final local and public live regression runs are still required. The recorded results are not a claim of full end-to-end coverage or security certification. An automated accessibility audit and final dependency audit are not established for the final revision.
 
 ---
 
@@ -243,6 +247,8 @@ Targeting WCAG 2.2 Level AA practices:
 **Deployment status:** Production deployment Ready at commit `09cd6d1` (before this documentation update). The stable public homepage was independently accessible; live interactive validation is partial.
 
 The Flask app exports `app = create_app()` from root `app.py`. Vercel can detect Flask and run it as a Python function. `.python-version` specifies Python 3.12; `vercel.json` configures function duration and required data/template inclusion. `public/static/` contains copies of the original local static assets.
+
+The original challenge brief specified Google Cloud Run. This project uses Vercel; Cloud Run compliance is not established.
 
 ### Deploy from GitHub
 
@@ -274,7 +280,7 @@ Official deployment guide: <https://vercel.com/docs/frameworks/backend/flask>.
 - **Verification scope:** A matched quote is not proof of a correct interpretation, and internal source mappings do not guarantee clinical or emergency applicability. This prototype needs independent expert review before real-world emergency use.
 - **Unexecuted checks:** Full final production functional regression, automated accessibility audits, and independent action-level safety validation remain pending.
 - **Input scope:** Text, photographs and uploaded voice notes; video, live microphone recording and live external data feeds are not implemented.
-- **Known reassessment defect:** Following a media-only incident, short follow-up answers may be classified as standalone non-emergency text, while media reanalysis fails with `GEMINI_UPSTREAM_UNAVAILABLE` (503). A displayed LOW text urgency does not establish overall safety. Do not rely on follow-up output to decide whether a hazard has ended. For demonstrations use a complete fictional report, and use manual fallback if AI fails. A corrective patch and regression tests are required before dependable reassessment.
+- **Reassessment boundaries:** Media-only incident context requires explicit user confirmation. Unchanged observations can be reused without a new media call, but remain unconfirmed; their comparison with updated text is not rerun. Retry and regression checks reduce the previous failure mode, but outages, incomplete or inaccurate assessments remain possible. Do not interpret LOW urgency as an all-clear.
 - **Media authenticity:** No independent authentication, reliable AI-image detection, or proof of a shared incident across attachments. Agreement is consistency, not verification.
 - **Sources and live alerts:** No live alert retrieval or independent incident verification. Source review metadata and rule checks do not guarantee that every action is appropriate.
 - **Privacy:** Avoid submitting real personal or medical details in demonstrations. Gemini processes submitted text and consented attachments; files may contain private information and metadata, and limited redaction does not guarantee anonymization. No durable incident storage is intended by the application; provider processing is subject to provider terms.

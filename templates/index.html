@@ -16,15 +16,10 @@
         <span class="brand-badge" aria-hidden="true">LB</span>
         <div>
           <h1 class="brand-title">{{ app_name }}</h1>
-          <p class="brand-subtitle">{{ tagline }} &middot; {{ geographic_scope }}</p>
+          <p class="brand-subtitle">Emergency intelligence</p>
         </div>
       </div>
-      <div class="header-meta">
-        <span class="pill-tag">
-          Vertical: {{ vertical.vertical_name }}
-          {% if vertical.is_provisional %}(Provisional){% endif %}
-        </span>
-      </div>
+      <div class="header-meta"><span class="country-label">INDIA · EMERGENCY SUPPORT</span></div>
     </div>
   </header>
 
@@ -33,13 +28,9 @@
     <section class="emergency-panel" aria-labelledby="emergency-panel-heading">
       <div class="emergency-panel-top">
         <div>
-          <p class="eyebrow-danger">IMMEDIATE EMERGENCY ASSISTANCE &middot; PAN-INDIA</p>
-          <h2 id="emergency-panel-heading">National Emergency Helpline: 112</h2>
-          <p class="emergency-desc">
-            India&rsquo;s unified Emergency Response Support System (ERSS) connects you to
-            <strong>Police, Fire &amp; Rescue, Medical / Ambulance, and Disaster Management</strong>
-            across all 28 States and 8 Union Territories.
-          </p>
+          <p class="eyebrow-danger">IMMEDIATE DANGER?</p>
+          <h2 id="emergency-panel-heading">Get emergency help</h2>
+          <p class="emergency-desc">Police · Fire · Ambulance · Disaster response</p>
         </div>
         <div class="emergency-actions">
           {% for contact in contacts %}
@@ -48,7 +39,7 @@
             class="emergency-call-button"
             aria-label="Call {{ contact.service_name }} on {{ contact.phone_number }}"
           >
-            Call Emergency Services &mdash; {{ contact.phone_number }}
+            Call {{ contact.phone_number }}
           </a>
           <button
             type="button"
@@ -66,86 +57,84 @@
       <p id="copy-status" class="sr-only" aria-live="polite"></p>
 
       <div class="emergency-notice-box" role="note" aria-label="Static emergency safety notice">
-        <strong>Important Safety Notice:</strong> {{ static_emergency_notice }}
+        Call 112 in immediate danger. LifeBridge AI offers guidance; it cannot dispatch responders.
         <span class="source-inline">
-          Official reference:
+
           <a
             href="https://www.mha.gov.in/emergency-response-support-system-erss"
             target="_blank"
             rel="noopener noreferrer"
-          >Ministry of Home Affairs ERSS-112</a>
+          >Official 112 source</a>
         </span>
       </div>
     </section>
 
     <!-- Connectivity / Offline resilience banner -->
     <div id="network-banner" class="status-banner warning-banner" role="status" aria-live="polite" hidden>
-      You appear to be offline. Emergency helpline 112 and previously loaded baseline guidance remain available while this page stays open.
+      Offline · Call 112 if needed. Previously loaded manual guidance remains available.
     </div>
 
     <div class="workspace-grid">
       <!-- Primary Input & Manual Fallback Column -->
       <section class="card input-card" aria-labelledby="report-heading">
-        <p class="section-kicker">01 / INCIDENT INTAKE</p>
-        <h2 id="report-heading">Describe the situation</h2>
-        <p class="card-lead">
-          Enter text in English, Hindi or Hinglish, attach photographs or voice notes, or combine them.
-          LifeBridge AI extracts reported facts, checks contradictions, and matches guidance to curated source records.
-        </p>
+        <p class="section-kicker">INCIDENT REPORT</p>
+        <h2 id="report-heading">What’s happening?</h2>
+        <p class="card-lead">Describe the situation in your own words or attach a photo or voice note.</p>
 
         <form id="analyze-form" novalidate>
-          <div class="form-group">
-            <label for="situation-input">What is happening? <span class="help-text">(text or attachments)</span></label>
+          <div class="incident-composer">
+          <div class="form-group composer-text">
+            <label class="sr-only" for="situation-input">Describe the situation</label>
             <textarea
               id="situation-input"
               name="content"
-              rows="5"
+              rows="3"
               maxlength="{{ max_text_length }}"
-              placeholder="Describe the situation, attach photos or voice notes, or combine them..."
+              placeholder="Describe what you see, hear or know…"
               aria-describedby="situation-help char-count"
             ></textarea>
             <div class="field-meta">
               <span id="situation-help" class="help-text">
-                No strict format needed. Misspellings, multiple hazards, and Hindi/Hinglish are supported.
+                English · Hindi · Hinglish
               </span>
               <span id="char-count" class="char-count" aria-live="off">0 / {{ max_text_length }} characters</span>
             </div>
           </div>
 
           <fieldset class="media-workspace composer-attachments" id="media-workspace">
-            <legend>Attachments</legend>
+            <legend class="sr-only">Attachments</legend>
             <div class="composer-toolbar">
-              <button type="button" class="secondary-btn attach-button" id="attach-button" aria-controls="attachment-picker">+ Add photos or audio</button>
+              <button type="button" class="secondary-btn attach-button" id="attach-button" aria-controls="attachment-picker"><span aria-hidden="true" class="attach-plus">+</span> Attach files</button>
               <input type="file" id="attachment-picker" multiple hidden accept=".jpg,.jpeg,.png,.webp,.wav,.mp3,.mpeg,.mpga,.ogg,.opus,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,audio/ogg">
               <span id="attachment-total" class="help-text" aria-live="polite">0 / 3 files</span>
             </div>
             <div id="attachment-list" class="attachment-list" aria-label="Selected attachments"></div>
-            <p id="attachment-status" class="help-text" role="status" aria-live="polite">Up to 3 files, 4 MB total. Photos: JPG/PNG/WebP (3 MB each). Audio: WAV/MP3/MPEG/OGG/Opus (1.5 MB each).</p>
-            <label class="media-consent"><input type="checkbox" id="media-consent"> I have permission to send these attachments to Google Gemini.</label>
-            <p class="help-text">Files are sent only when you select Analyze Situation. Do not share private identifiers. Media may contain metadata and cannot establish whether an incident is real or current. Call 112 if anyone is in danger.</p>
+            <p id="attachment-status" class="help-text" role="status" aria-live="polite">Up to 3 files · 4 MB total · Photos 3 MB / audio 1.5 MB each.</p>
+            <label class="media-consent"><input type="checkbox" id="media-consent"> I have permission to send these files to Google Gemini.</label>
+            <p class="help-text" id="media-privacy-note" hidden>Files are sent on analysis. Media observations are unconfirmed.</p>
           </fieldset>
 
           <div class="form-row">
             <div class="form-group">
-              <label for="location-input">City, District, or State (optional)</label>
+              <label for="location-input">Location (optional)</label>
               <input
                 type="text"
                 id="location-input"
                 name="location"
                 maxlength="150"
                 autocomplete="off"
-                placeholder="e.g., Patna, Bihar or Chennai"
+                placeholder="City / state"
                 aria-describedby="location-help"
               >
               <span id="location-help" class="help-text">
-                Never required. No GPS or automatic tracking is used.
+                No GPS tracking.
               </span>
             </div>
 
             <div class="form-group">
-              <label for="language-select">Language hint</label>
+              <label for="language-select">Language</label>
               <select id="language-select" name="language">
-                <option value="auto" selected>Auto-detect (Recommended)</option>
+                <option value="auto" selected>Auto-detect</option>
                 <option value="en">English</option>
                 <option value="hi">Hindi (हिन्दी)</option>
                 <option value="hinglish">Hinglish</option>
@@ -153,43 +142,39 @@
             </div>
           </div>
 
-          <div class="sample-bar" aria-label="Optional fictional sample inputs">
-            <span class="sample-label">Try fictional samples:</span>
-            <button type="button" class="chip-btn sample-btn" data-sample="I am fine, but the water is rising inside the house and I cannot open the door.">
-              Flood + Minimized Risk
-            </button>
-            <button type="button" class="chip-btn sample-btn" data-sample="Smoke is coming from the kitchen switchboard on the 3rd floor and my elderly grandfather is coughing inside.">
-              Fire &amp; Smoke
-            </button>
-            <button type="button" class="chip-btn sample-btn" data-sample="Highway par gaadi takra gayi hai, driver ko chot lagi hai aur traffic tez chal raha hai.">
-              Hinglish Road Crash
-            </button>
-          </div>
 
           <div id="form-error" class="inline-error" role="alert" hidden></div>
 
           <div class="form-actions">
             <button type="submit" id="analyze-btn" class="primary-btn">
-              Analyze Situation
+              Analyze <span aria-hidden="true">↑</span>
             </button>
             <button type="button" id="clear-btn" class="secondary-btn">
               Clear
             </button>
           </div>
 
-          <p class="privacy-note" role="note">{{ privacy_notice }}</p>
+          </div>
+          <div class="sample-bar" aria-label="Optional fictional sample inputs">
+            <span class="sample-label">Try a demo:</span>
+            <button type="button" class="chip-btn sample-btn" data-sample="I am fine, but the water is rising inside the house and I cannot open the door.">
+              Flood
+            </button>
+            <button type="button" class="chip-btn sample-btn" data-sample="Smoke is coming from the kitchen switchboard on the 3rd floor and my elderly grandfather is coughing inside.">
+              Fire
+            </button>
+            <button type="button" class="chip-btn sample-btn" data-sample="Highway par gaadi takra gayi hai, driver ko chot lagi hai aur traffic tez chal raha hai.">
+              Road crash
+            </button>
+          </div>
+          <p class="privacy-note" role="note">Reports go to Gemini. Do not include private identifiers or exact addresses; share those directly with responders.</p>
         </form>
       </section>
 
       <!-- Independent Deterministic Manual Fallback Panel (Zero AI Calls) -->
-      <section class="card fallback-card" aria-labelledby="fallback-heading">
-        <div class="fallback-header">
-          <h2 id="fallback-heading">Manual emergency fallback</h2>
-          <span class="mode-badge">AI-free fallback · Limited offline</span>
-        </div>
-        <p class="card-lead">
-          If AI analysis is unavailable or you prefer direct guidance, select an emergency category below to load reviewed pan-India precautions immediately.
-        </p>
+      <details id="manual-guidance" class="card fallback-card compact-disclosure">
+        <summary><span>Manual guidance</span><span class="mode-badge">No AI required</span></summary>
+        <div class="manual-fields">
 
         <div class="form-group">
           <label for="fallback-category-select">Emergency Category</label>
@@ -201,7 +186,7 @@
         </div>
 
         <fieldset id="fallback-conditions-fieldset" class="conditions-fieldset">
-          <legend>Optional specific conditions (helps refine verified steps)</legend>
+          <legend>Known conditions (optional)</legend>
           <div id="fallback-conditions-list" class="conditions-list"></div>
         </fieldset>
 
@@ -217,9 +202,10 @@
         </div>
 
         <button type="button" id="fallback-submit-btn" class="secondary-action-btn">
-          Get Verified Fallback Guidance
+          Get guidance
         </button>
-      </section>
+        </div>
+      </details>
     </div>
 
     <!-- Loading & Status Announcement Region -->
@@ -232,8 +218,8 @@
     >
       <div class="spinner" aria-hidden="true"></div>
       <div>
-        <h2>Analyzing and verifying guidance&hellip;</h2>
-        <p>Checking reported facts, contradictions, and reviewed authoritative sources. For immediate danger, call 112 now without waiting.</p>
+        <h2>Analyzing situation&hellip;</h2>
+        <p>In immediate danger? Call 112 now.</p>
       </div>
     </section>
 
@@ -252,31 +238,38 @@
 
     <div id="media-anchor" hidden></div>
     <section id="media-results" class="card media-results" aria-labelledby="media-results-title" aria-live="polite" hidden>
-      <p class="eyebrow-danger">MULTIMODAL INCIDENT INTELLIGENCE</p>
-      <h2 id="media-results-title">Multimodal evidence &amp; conditional guidance</h2>
-      <p class="card-lead">AI observations only. Media cannot independently establish authenticity, time, location or actual danger. The text action plan below, if present, is based on typed reports only.</p>
+      <p class="eyebrow-danger">MEDIA ANALYSIS</p>
+      <h2 id="media-results-title">Media insights</h2>
+      <p class="card-lead">AI observations are unconfirmed. Typed-report actions use your written details only.</p>
       <p id="media-result-category"></p>
-      <div id="media-result-observations" class="attachment-list"></div>
-      <p id="media-result-comparison"></p>
-      <p id="media-cross-comparison"></p>
-      <section class="media-intel" aria-labelledby="media-risk-heading">
-        <h3 id="media-risk-heading">Media risk &amp; evidence graph</h3>
-        <p class="help-text">Select an observation or precaution to inspect its provenance. Links indicate an advisory category or recorded source, not confirmed causation.</p>
-        <div class="media-graph-grid">
-          <div><h4>Input observations</h4><div id="media-graph-inputs" class="intel-nodes"></div></div>
-          <div class="media-graph-center" id="media-graph-category"></div>
-          <div><h4>Conditional precautions</h4><div id="media-graph-actions" class="intel-nodes"></div></div>
-        </div>
-        <div id="media-graph-detail" class="media-graph-detail" role="status" aria-live="polite"></div>
-      </section>
-      <h3>Uncertainty</h3>
-      <ul id="media-result-uncertainty"></ul>
-      <h3>Conditional general precautions</h3>
-      <p id="media-guidance-note" class="help-text"></p>
-      <p>Call 112 if anyone is in immediate danger. Never delay assistance for this analysis.</p>
-      <div id="media-result-guidance"></div>
-      <div id="media-followup" class="followup-panel" hidden></div>
       <p id="media-result-error" class="help-text" role="alert"></p>
+      <div id="media-precautions-panel">
+        <h3>Conditional general precautions</h3>
+        <p id="media-guidance-note" class="help-text"></p>
+        <div id="media-result-guidance"></div>
+      </div>
+      <p id="media-guidance-status" class="help-text" hidden></p>
+      <div id="media-followup" class="followup-panel" hidden></div>
+      <details id="media-evidence-details" class="compact-disclosure secondary-detail">
+        <summary>Media observations, risk graph &amp; uncertainty</summary>
+        <div class="detail-content">
+          <div id="media-result-observations" class="attachment-list"></div>
+          <p id="media-result-comparison"></p>
+          <p id="media-cross-comparison"></p>
+          <section class="media-intel" aria-labelledby="media-risk-heading">
+            <h3 id="media-risk-heading">Media risk &amp; evidence graph</h3>
+            <p class="help-text">Select a node for evidence. Links do not establish causation.</p>
+            <div class="media-graph-grid" id="media-graph-grid">
+              <div><h4>Input observations</h4><div id="media-graph-inputs" class="intel-nodes"></div></div>
+              <div class="media-graph-center" id="media-graph-category"></div>
+              <div id="media-graph-action-column"><h4>Conditional precautions</h4><div id="media-graph-actions" class="intel-nodes"></div></div>
+            </div>
+            <div id="media-graph-detail" class="media-graph-detail" role="status" aria-live="polite"></div>
+          </section>
+          <h3>Uncertainty</h3>
+          <ul id="media-result-uncertainty"></ul>
+        </div>
+      </details>
     </section>
 
     <!-- Structured Results Dashboard -->
@@ -289,7 +282,7 @@
     >
       <div class="results-header">
         <div>
-          <h2 id="results-heading">Structured Verification &amp; Action Plan</h2>
+          <h2 id="results-heading">Your action plan</h2>
           <p id="analysis-mode-note" class="mode-subtitle"></p>
         </div>
         <div class="status-badges">
@@ -300,46 +293,17 @@
 
       <!-- Contradiction / Minimized Danger Alert -->
       <div id="contradiction-alert" class="alert-box contradiction-box" role="alert" hidden>
-        <h3>Potential Minimized Danger / Contradiction Detected</h3>
+        <h3>Potential hidden danger</h3>
         <ul id="contradiction-list"></ul>
       </div>
 
-      <section class="intelligence-overview" aria-label="Incident overview">
-        <div class="overview-stat"><span>Approved actions</span><strong id="intel-approved">0</strong></div>
-        <div class="overview-stat"><span>Withheld actions</span><strong id="intel-withheld">0</strong></div>
-        <div class="overview-stat"><span>Checks reported</span><strong id="intel-stages">0</strong></div>
-        <div class="overview-stat"><span>Matched fact quotes</span><strong id="intel-matched">—</strong></div>
-      </section>
-
-      <!-- Core Summary & Advisory Limitations -->
-      <div class="results-grid">
-        <article class="card">
-          <h3>Situation Summary</h3>
-          <p id="summary-text" class="summary-text"></p>
-          <dl class="meta-dl" id="meta-dl"></dl>
-          <p id="urgency-advisory" class="advisory-note"></p>
-        </article>
-
-        <article class="card">
-          <h3>Reported Facts &amp; Danger Indicators</h3>
-          <p class="provenance-note">
-            Distinction: Facts below reflect user-reported statements matched against input text, not independent field confirmation.
-          </p>
-          <h4>Danger Indicators</h4>
-          <ul id="danger-list" class="detail-list"></ul>
-          <h4>Extracted / Reported Facts</h4>
-          <ul id="facts-list" class="detail-list"></ul>
-        </article>
-      </div>
 
       <!-- Prioritized Interactive Action Checklist -->
       <article class="card checklist-card" aria-labelledby="checklist-heading">
         <div class="checklist-header">
           <div>
-            <h3 id="checklist-heading">Source-supported action checklist</h3>
-            <p class="checklist-disclaimer">
-              Checking an item tracks your personal progress only &mdash; it does <strong>not</strong> contact authorities or perform the action.
-            </p>
+            <h3 id="checklist-heading">Recommended next steps</h3>
+            <p class="checklist-disclaimer">Check off steps for yourself; this does not contact responders.</p>
           </div>
           <span id="checklist-progress" class="progress-counter">0 / 0 completed</span>
         </div>
@@ -347,69 +311,67 @@
         <p id="no-actions-note" class="empty-note" hidden></p>
       </article>
 
-      <!-- Interactive intelligence views. No additional AI requests. -->
-      <section class="card intelligence-card" aria-labelledby="risk-graph-heading">
-        <p class="intel-kicker">INCIDENT INTELLIGENCE / 01</p>
-        <h3 id="risk-graph-heading">Risk Reasoning Graph</h3>
-        <p class="intel-note">Explore the reported danger signals associated with this incident. Connections summarize the result; they are not a causal model or a professional triage decision.</p>
-        <div id="risk-graph" class="risk-graph" aria-label="Reported risk signals and advisory urgency"></div>
-        <div id="risk-detail" class="intel-detail" role="status" aria-live="polite"></div>
-      </section>
-      <section class="card intelligence-card" aria-labelledby="evidence-graph-heading">
-        <p class="intel-kicker">INCIDENT INTELLIGENCE / 02</p>
-        <h3 id="evidence-graph-heading">Evidence Intelligence Graph</h3>
-        <p class="intel-note">Select a fact to inspect its report quote, or an approved action to inspect its recorded source links. Quote matching is not independent fact verification.</p>
-        <div class="evidence-grid">
-          <div><h4>Report → extracted facts</h4><div id="evidence-facts" class="intel-nodes"></div></div>
-          <div><h4>Approved actions → source records</h4><div id="evidence-actions" class="intel-nodes"></div></div>
-        </div>
-        <div id="evidence-detail" class="intel-detail" role="status" aria-live="polite"></div>
-      </section>
-
-      <!-- Clarification & Uncertainties -->
-      <div class="results-grid">
-        <article class="card">
-          <h3>Clarification &amp; Missing Information</h3>
-          <h4>Next Best Questions</h4>
-          <p class="help-text">Answer only if already known or safe to do so. Never investigate a hazard or delay emergency assistance to answer these questions.</p>
-          <ul id="clarification-list" class="detail-list"></ul>
-          <div id="text-followup" class="followup-panel" hidden></div>
-          <h4>Missing or Uncertain Information</h4>
-          <ul id="missing-list" class="detail-list"></ul>
-        </article>
-
-        <article class="card">
-          <h3>Supporting Authoritative Sources</h3>
-          <ul id="sources-list" class="detail-list"></ul>
-          <h4>Important Limitations</h4>
-          <ul id="limitations-list" class="detail-list"></ul>
-        </article>
-      </div>
-
-      <!-- Deterministic Verification Audit Trail -->
-      <details class="card audit-details">
-        <summary>Deterministic Verification Audit Trail &amp; Withheld Actions</summary>
-        <div class="audit-body">
-          <p id="verification-disclaimer" class="help-text"></p>
-          <h4>Withheld Candidate Actions</h4>
-          <ul id="withheld-list" class="detail-list"></ul>
-          <h4>Verification Trace</h4>
-          <ol id="stages-list" class="stages-list"></ol>
+      <article class="card" id="incident-summary">
+        <h3>Situation summary</h3>
+        <p id="summary-text" class="summary-text"></p>
+        <p id="urgency-advisory" class="advisory-note"></p>
+      </article>
+      <article class="card questions-card" id="questions-card">
+        <h3>Next best questions</h3>
+        <p class="help-text">Answer only what you already know. Never investigate danger.</p>
+        <ul id="clarification-list" class="detail-list"></ul>
+        <div id="text-followup" class="followup-panel" hidden></div>
+        <details class="compact-disclosure secondary-detail" id="unknown-details">
+          <summary>Still unknown</summary><ul id="missing-list" class="detail-list"></ul>
+        </details>
+      </article>
+      <details class="card compact-disclosure" id="reported-evidence-details">
+        <summary>Reported evidence &amp; incident details</summary>
+        <div class="results-grid detail-content">
+          <div><h3>Incident details</h3><dl class="meta-dl" id="meta-dl"></dl></div>
+          <div><p class="provenance-note">User-reported details, not independently confirmed.</p>
+            <h4>Danger indicators</h4><ul id="danger-list" class="detail-list"></ul>
+            <h4>Reported facts</h4><ul id="facts-list" class="detail-list"></ul></div>
         </div>
       </details>
+      <details class="card intelligence-card compact-disclosure" id="risk-graph-disclosure">
+        <summary id="risk-graph-heading">Risk Reasoning Graph</summary>
+        <div class="detail-content">
+          <p class="intel-note">Select a reported risk signal. Connections are advisory, not causal.</p>
+          <div id="risk-graph" class="risk-graph" aria-label="Reported risk signals and advisory urgency"></div>
+          <div id="risk-detail" class="intel-detail" role="status" aria-live="polite"></div>
+        </div>
+      </details>
+      <details class="card intelligence-card compact-disclosure" id="evidence-graph-disclosure">
+        <summary id="evidence-graph-heading">Evidence Intelligence Graph</summary>
+        <div class="detail-content">
+          <p class="intel-note">Select a node for its exact quote or source. Lines show recorded relationships, not proof of an incident.</p>
+          <div class="evidence-map">
+            <section class="evidence-branch" aria-label="Report to extracted facts">
+              <h4>Report → facts</h4>
+              <div class="graph-root">Submitted report / selection</div>
+              <div id="evidence-facts" class="intel-nodes fact-branches"></div>
+            </section>
+            <section class="evidence-branch" aria-label="Actions to source references">
+              <h4>Actions → source records</h4>
+              <div id="evidence-actions" class="intel-nodes action-branches"></div>
+            </section>
+          </div>
+          <div id="evidence-detail" class="intel-detail" role="status" aria-live="polite"></div>
+        </div>
+      </details>
+      <div class="card source-card">
+        <ul id="assessment-notices" class="context-notices detail-list" hidden></ul>
+        <details class="compact-disclosure" id="guidance-sources-disclosure">
+          <summary>Guidance sources</summary><ul id="sources-list" class="detail-list"></ul>
+        </details>
+      </div>
+
     </section>
   </main>
 
   <footer class="site-footer" role="contentinfo">
-    <div class="container footer-inner">
-      <p>
-        <strong>{{ app_name }}</strong> &middot; Pan-India Emergency Decision-Support Prototype
-        &middot; Vertical: {{ vertical.vertical_name }}{% if vertical.is_provisional %} (Provisional){% endif %}
-      </p>
-      <p class="footer-note">
-        First-time loading and AI-assisted extraction require internet connectivity. Previously loaded 112 details and manual fallback categories remain accessible locally during brief disconnections.
-      </p>
-    </div>
+    <div class="container footer-inner"><p><strong>{{ app_name }}</strong> · Emergency decision support for India</p></div>
   </footer>
 
   <script id="lifebridge-bootstrap" type="application/json">{{ bootstrap_json | safe }}</script>

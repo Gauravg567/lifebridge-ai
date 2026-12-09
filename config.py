@@ -71,6 +71,7 @@ class AppConfig:
     gemini_max_output_tokens: int = 1400
     gemini_temperature: float = 0.1
     gemini_max_transient_retries: int = 1
+    gemini_media_fallback_model: str = ""
 
     # Instance-local in-memory rate limiting (not globally shared across Cloud Run instances)
     rate_limit_max_requests: int = 20
@@ -94,6 +95,10 @@ class AppConfig:
         if not model or len(model) > 64:
             model = "gemini-3.5-flash-lite"
 
+        media_fallback_model = os.environ.get("GEMINI_MEDIA_FALLBACK_MODEL", "").strip()
+        if len(media_fallback_model) > 64 or media_fallback_model == model:
+            media_fallback_model = ""
+
         cors_origin = os.environ.get("CORS_ALLOWED_ORIGIN", "").strip()
         if cors_origin == "*":
             # Never enable wildcard CORS by default or accidental configuration.
@@ -113,6 +118,7 @@ class AppConfig:
             gemini_max_output_tokens=_parse_int_env("GEMINI_MAX_OUTPUT_TOKENS", 1400, 400, 4096),
             gemini_temperature=_parse_float_env("GEMINI_TEMPERATURE", 0.1, 0.0, 0.5),
             gemini_max_transient_retries=_parse_int_env("GEMINI_MAX_RETRIES", 1, 0, 2),
+            gemini_media_fallback_model=media_fallback_model,
             rate_limit_max_requests=_parse_int_env("RATE_LIMIT_MAX_REQUESTS", 20, 5, 300),
             rate_limit_window_seconds=_parse_int_env("RATE_LIMIT_WINDOW_SECONDS", 60, 10, 600),
             cors_allowed_origin=cors_origin,

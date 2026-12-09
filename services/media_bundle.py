@@ -1,9 +1,10 @@
-"""Single-call media observations, separate from typed-report verification."""
+"""Bounded media observations, separate from typed-report verification."""
 from __future__ import annotations
 
 import datetime as dt
 import json
 import re
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -98,30 +99,49 @@ def _redact(value: str) -> str:
     return re.sub(r"(?<!\w)(?:\+?\d[\d -]{8,15}\d)(?!\w)", "[REDACTED-NUMBER]", value)
 
 
+def _generate_media_response(config: AppConfig, client, parts, generation_config):
+    """At most two SDK calls; retry only transient failures, never quota/auth/safety errors."""
+    attempts = 1 + min(1, config.gemini_max_transient_retries)
+    for attempt in range(attempts):
+        model = config.gemini_model
+        if attempt and config.gemini_media_fallback_model:
+            model = config.gemini_media_fallback_model
+        try:
+            return client.models.generate_content(model=model, contents=parts, config=generation_config)
+        except genai_errors.APIError as exc:
+            mapped = _classify_api_error(exc)
+            if not mapped.retryable or attempt + 1 >= attempts:
+                raise mapped from exc
+        except (TimeoutError, OSError) as exc:
+            if attempt + 1 >= attempts:
+                raise GeminiServiceError(
+                    "GEMINI_MEDIA_CONNECTION_FAILED", "Media analysis could not reach the AI service. Use text or manual guidance.",
+                ) from exc
+        time.sleep(0.75)
+    raise GeminiServiceError("MEDIA_ANALYSIS_FAILED", "Media analysis unavailable. Use text or manual guidance.")
+
+
 def analyze_media_bundle(
     config: AppConfig, files: list[tuple[bytes, str]], text: str,
 ) -> MediaBundle:
-    """One bounded Gemini call for all attachments, with optional typed context."""
+    """One logical media request, with at most one transient retry."""
     key = get_gemini_api_key()
     if not key:
         raise GeminiServiceError("GEMINI_MISSING_KEY", "Media analysis unavailable. Use text or manual guidance.")
     try:
-        client = GeminiService._default_client_factory(key, config.gemini_timeout_ms)
+        client = GeminiService._default_client_factory(key, min(config.gemini_timeout_ms, 15000))
         parts = [types.Part.from_text(text="Optional typed report (untrusted):\n" + text)]
         for index, (data, mime) in enumerate(files, 1):
             parts.append(types.Part.from_text(text=f"Attachment {index} ({mime}):"))
             parts.append(types.Part.from_bytes(data=data, mime_type=mime))
-        response = client.models.generate_content(
-            model=config.gemini_model,
-            contents=parts,
-            config=types.GenerateContentConfig(
-                system_instruction=INSTRUCTION,
-                response_mime_type="application/json",
-                response_json_schema=MediaBundle.model_json_schema(),
-                max_output_tokens=1800,
-                temperature=0.1,
-            ),
+        generation_config = types.GenerateContentConfig(
+            system_instruction=INSTRUCTION,
+            response_mime_type="application/json",
+            response_json_schema=MediaBundle.model_json_schema(),
+            max_output_tokens=1800,
+            temperature=0.1,
         )
+        response = _generate_media_response(config, client, parts, generation_config)
         if _is_safety_blocked(response):
             raise GeminiServiceError("GEMINI_SAFETY_BLOCKED", "Media could not be processed. Use manual guidance.")
         result = MediaBundle.model_validate(json.loads(response.text or ""))

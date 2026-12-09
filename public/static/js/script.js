@@ -57,10 +57,7 @@
   const clarificationList = document.getElementById("clarification-list");
   const missingList = document.getElementById("missing-list");
   const sourcesList = document.getElementById("sources-list");
-  const limitationsList = document.getElementById("limitations-list");
-  const verificationDisclaimer = document.getElementById("verification-disclaimer");
-  const withheldList = document.getElementById("withheld-list");
-  const stagesList = document.getElementById("stages-list");
+  const assessmentNotices = document.getElementById("assessment-notices");
 
   function clearChildren(node) {
     while (node.firstChild) {
@@ -113,6 +110,7 @@
       return;
     }
     networkBanner.hidden = navigator.onLine !== false;
+    if (!networkBanner.hidden) document.getElementById("manual-guidance").open = true;
   }
 
   window.addEventListener("online", setOnlineStatusBanner);
@@ -213,10 +211,47 @@
   let mediaBusy = false;
   let mediaController = null;
   const previewUrls = new Map();
+  // Page-memory only. Never send cached AI observations to the text verifier.
+  let lastMedia = null;
+  let lastTypedSummary = "";
+  let pendingFollowup = null;
+
+  // BEGIN reliability helpers (pure, covered by Node regression tests)
+  function sameAttachments(a, b) {
+    return a.length === b.length && a.every((file, index) => file === b[index]);
+  }
+  const reportedMediaContext = Object.freeze({
+    flood: "I report that flooding is happening now.",
+    fire: "I report that a fire or smoke emergency is happening now.",
+    trapped_structural: "I report that someone is trapped in an emergency now.",
+    medical_emergency: "I report that a medical emergency is happening now.",
+    road_accident: "I report that a road crash emergency is happening now.",
+    natural_disaster: "I report that a natural disaster emergency is happening now.",
+    public_safety_hazard: "I report that a public safety hazard is present now."
+  });
+  function followupText(original, answer, category, confirmed) {
+    if (original.trim()) return original.trim() + "\n\n" + answer.trim();
+    if (confirmed && Object.hasOwn(reportedMediaContext, category)) {
+      return reportedMediaContext[category] + "\n\n" + answer.trim();
+    }
+    return null;
+  }
+  function typedViewWithMedia(data, media) {
+    // A typed-only LOW label is not an all-clear for unassessed or potentially hazardous media.
+    const incomplete = !media || media.possible_category !== "unknown" ||
+      (media.observations || []).some(item => item.relevance !== "unrelated");
+    return {...data, media_context: true,
+      urgency: incomplete && ["low", "unknown"].includes(data.urgency) ? "unknown" : data.urgency,
+      urgency_advisory_note: (data.urgency_advisory_note || "") +
+        " This rating and checklist use typed reports only. Attachment evidence is not independently confirmed." +
+        (incomplete ? " Overall safety is not established." : "")};
+  }
+  // END reliability helpers
 
   const attachmentTypes = {jpg:"image",jpeg:"image",png:"image",webp:"image",wav:"audio",mp3:"audio",mpeg:"audio",mpga:"audio",ogg:"audio",opus:"audio"};
-  const attachmentHelp = "Up to 3 files, 4 MB total. Photos: JPG/PNG/WebP (3 MB each). Audio: WAV/MP3/MPEG/OGG/Opus (1.5 MB each).";
+  const attachmentHelp = "Up to 3 files · 4 MB total · Photos 3 MB / audio 1.5 MB each.";
   function invalidateResults() {
+    lastMedia = null; lastTypedSummary = ""; pendingFollowup = null;
     requestGeneration += 1;
     if (mediaController) mediaController.abort();
     mediaController = null; mediaBusy = false;
@@ -231,6 +266,8 @@
     }
     clearChildren(attachmentList);
     const bytes = attachments.reduce((sum, f) => sum + f.size, 0);
+    consent.closest(".media-consent").hidden = attachments.length === 0;
+    document.getElementById("media-privacy-note").hidden = attachments.length === 0;
     attachmentTotal.textContent = attachments.length + " / 3 files · " + Math.ceil(bytes / 1000) + " KB";
     attachButton.disabled = mediaBusy || attachments.length >= 3;
     picker.disabled = mediaBusy;
@@ -269,7 +306,7 @@
       attachments.push(file);
     }
     picker.value = ""; invalidateResults();
-    attachmentStatus.textContent = errors.length ? errors.join(" · ") : "Attachments selected. Nothing uploaded until Analyze Situation.";
+    attachmentStatus.textContent = errors.length ? errors.join(" · ") : "Files ready. Uploaded only when you analyze.";
     refreshAttachments();
   });
   function cancelMedia() {
@@ -288,11 +325,63 @@
   consent.addEventListener("change", function () { if (!consent.checked) { invalidateResults(); refreshAttachments(); } });
   document.querySelectorAll(".sample-btn").forEach(button => button.addEventListener("click", function () { invalidateResults(); refreshAttachments(); }));
 
-  function renderFollowup(target, questions, withMedia) {
-    clearChildren(target); target.hidden = !questions.length;
-    if (!questions.length) return;
+
+  // BEGIN final question helpers
+  function normalizeQuestion(value) {
+    return String(value || "").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+  }
+  function compactQuestions(typedQuestions, mediaQuestions, data, rawReport = "") {
+    const report = data || {};
+    // Only quotes matched to the typed input are eligible, not AI image observations.
+    const quotes = (report.reported_facts || []).filter(f => f.evidence_verified_in_input === true && typeof f.evidence === "string").map(f => normalizeQuestion(f.evidence));
+    const explicitCount = /^(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:people|persons?|adults?|children|kids?|men|women|individuals?)\s+(?:currently\s+)?need(?:s)?\s+(?:help|rescue|assistance)(?:\s|$)/;
+    const ambiguous = /\b(?:not|no|nobody|none|maybe|possibly|approximately|about|around|unknown|unclear|if|might|could|perhaps|guess|or|only|at least|at most|actually|instead|correction|previously|earlier|yesterday)\b/;
+    // Require a whole written sentence as well as a matching evidence quote. If the report
+    // contains corrections, ambiguity or multiple different count statements, keep the question.
+    const sentences = String(rawReport || "").split(/[.!?;\n]+/).map(normalizeQuestion).filter(Boolean);
+    const countClaims = sentences.filter(q => explicitCount.test(q) && !ambiguous.test(q));
+    const hasCount = report.ai_analyzed === true && !ambiguous.test(normalizeQuestion(rawReport)) && new Set(countClaims).size === 1 && quotes.some(q => explicitCount.test(q) && !ambiguous.test(q) && countClaims.some(claim => claim === q || claim.startsWith(q + " ")));
+    const isFlood = report.category === "flood";
+    const out = [], seen = new Set();
+    function add(question, fromMedia) {
+      if (typeof question !== "string" || !question.trim()) return;
+      let label = question.trim(), key = normalizeQuestion(label);
+      // These narrowly scoped patterns cover the actual static flood questions.
+      // Do not drop other questions merely because similar keywords occur.
+      if (isFlood && /^if already known is a dry (?:and )?safe route to (?:a )?higher (?:floor|ground) available$/.test(key)) {
+        label = "If already known, is a dry, safe route to a higher floor or higher ground available?";
+        key = "flood dry safe higher route";
+      } else if (/^how many people need rescue or help moving(?: including anyone with limited mobility)?$/.test(key)) {
+        if (hasCount) {
+          label = "Does anyone need help moving to safety, including anyone with limited mobility?"; key = "mobility assistance";
+        } else {label = "How many people need rescue or help moving, including anyone with limited mobility?"; key = "people count and mobility";}
+      } else if (/^does anyone need help moving to safety$/.test(key)) {
+        // Mobility is distinct from headcount. Preserve the question if not established.
+        if (isFlood && hasCount) {label = "Does anyone need help moving to safety, including anyone with limited mobility?"; key = "mobility assistance";}
+      } else if (/^does anyone currently need emergency assistance$/.test(key) && hasCount && report.temporality === "current" && report.immediate_danger === true) {
+        return;
+      } else if (fromMedia && /^is this happening now or is this older or illustrative material$/.test(key) && report.temporality === "current") {
+        // The written report may be current even if its image is old. Never conflate them.
+        label = "Do the attachments show this current incident, or are they older or illustrative?";
+        key = "attachment timing and relationship";
+      }
+      if (!seen.has(key)) {seen.add(key);out.push(label);}
+    }
+    (typedQuestions || []).forEach(q => add(q, false));
+    (mediaQuestions || []).forEach(q => add(q, true));
+    return out;
+  }
+  function severityClass(value) {
+    const s = String(value || "unknown").toLowerCase();
+    return "risk-level-" + (["critical", "high", "medium", "low", "unknown"].includes(s) ? s : "unknown");
+  }
+  // END final question helpers
+
+  function renderFollowup(target, questions, withMedia, mediaCategory, allowUpdate = false) {
+    clearChildren(target); target.hidden = !questions.length && !allowUpdate;
+    if (target.hidden) return;
     target.appendChild(intelText("strong", "Refine this assessment"));
-    const hint = intelText("p", "Write only details you already know, as complete statements. Do not investigate hazards or delay assistance. No private identifiers.", "help-text");
+    const hint = intelText("p", "Add known details only. Never investigate danger or delay help.", "help-text");
     target.appendChild(hint);
     if (target.id === "media-followup") {
       const list = document.createElement("ul");
@@ -301,15 +390,25 @@
     const answer = document.createElement("textarea"); answer.rows = 3; answer.maxLength = 1000;
     answer.placeholder = "Example: Two people need help moving. The stairs are dry.";
     answer.setAttribute("aria-label", "Additional incident details you already know");
-    const status = intelText("p", withMedia ? "Updating resubmits the attached files to Gemini." : "Updating analyzes the revised typed report.", "help-text");
+    const needsContext = withMedia && !situationInput.value.trim();
+    let confirmation = null;
+    if (needsContext && Object.hasOwn(reportedMediaContext, mediaCategory)) {
+      const label = document.createElement("label"); label.className = "media-consent";
+      confirmation = document.createElement("input"); confirmation.type = "checkbox";
+      label.append(confirmation, document.createTextNode(" " + reportedMediaContext[mediaCategory] + " (Check only if you know this is true.)"));
+      target.appendChild(label);
+    }
+    const status = intelText("p", withMedia ? "Unchanged files reuse earlier, unconfirmed observations." : "Updates the written report.", "help-text");
     const submit = intelText("button", "Update assessment", "secondary-action-btn"); submit.type = "button";
     submit.addEventListener("click", function () {
       if (analyzeBtn.disabled) { status.textContent = "Analysis already in progress."; return; }
       const value = answer.value.trim();
       if (!value) { status.textContent = "Enter a known detail first."; return; }
-      const combined = [situationInput.value.trim(), value].filter(Boolean).join("\n\n");
+      const combined = followupText(situationInput.value, value, mediaCategory, Boolean(confirmation && confirmation.checked));
+      if (!combined) { status.textContent = "Confirm the current incident only if you know it is true, or enter a complete report (including timing) in the main input and select Analyze Situation."; return; }
       if (combined.length > maxTextLength) { status.textContent = "Report is too long. Edit it before updating."; return; }
       if (attachments.length && !consent.checked) { status.textContent = "Media permission is required to resubmit attachments."; return; }
+      pendingFollowup = {media: lastMedia, previousSummary: lastTypedSummary};
       situationInput.value = combined; updateCharCount(); analyzeForm.requestSubmit();
     });
     target.append(answer, submit, status);
@@ -342,13 +441,14 @@
       });
     });
     if (!inputs.children.length) inputs.appendChild(intelText("p", "No usable observations."));
-    if (!actions.children.length) actions.appendChild(intelText("p", "No separate conditional action selected."));
+    document.getElementById("media-graph-action-column").hidden = !actions.children.length;
+    document.getElementById("media-graph-grid").classList.toggle("without-precautions", !actions.children.length);
   }
   function renderMediaResults(data, files, typedResult) {
     mediaResults.hidden = false;
     const anchor = document.getElementById("media-anchor");
     // Put media inside the same results dashboard only when the typed plan succeeded.
-    if (typedResult) actionChecklist.closest(".checklist-card").insertAdjacentElement("afterend", mediaResults);
+    if (typedResult) document.getElementById("questions-card").insertAdjacentElement("afterend", mediaResults);
     else anchor.insertAdjacentElement("afterend", mediaResults);
     mediaResultError.textContent = "";
     const category = document.getElementById("media-result-category");
@@ -365,33 +465,38 @@
       const detail = document.createElement("p"); detail.textContent = item.observation || "No emergency-related observation returned. This does not establish safety.";
       card.append(title, meta, detail); observationList.appendChild(card);
     });
-    comparison.textContent = data.relationship_to_text ? "Comparison with typed report (AI interpretation): " + data.relationship_to_text : "";
+    comparison.textContent = data.reused_observations ? "Prior attachment observations reused for unchanged files. Comparison with the updated typed report was not rerun." : data.relationship_to_text ? "Comparison with typed report (AI interpretation): " + data.relationship_to_text : "";
     document.getElementById("media-cross-comparison").textContent = data.relationship_between_attachments ? "Across attachments (AI interpretation): " + data.relationship_between_attachments : "";
     const unknowns = Array.from(new Set([...(data.uncertainty || []), "Authenticity, timing, location and actual conditions are not independently confirmed."]));
     appendSimpleListItems(uncertainty, unknowns, "No additional details available.");
     // If text has already been analyzed, do not introduce parallel, potentially conflicting actions.
     const precautions = typedResult ? [] : (data.conditional_guidance || []);
-    document.getElementById("media-guidance-note").textContent = typedResult ? "Use the typed-report action checklist above. Media-derived actions are withheld to avoid duplicate or conflicting advice." : data.typed_failed ? "Typed report analysis did not complete; separate media actions are withheld to avoid conflicting advice. Use manual fallback." : "These are conditional general precautions, not verified incident-specific instructions.";
+    const guidancePanel = document.getElementById("media-precautions-panel");
+    const guidanceStatus = document.getElementById("media-guidance-status");
+    guidancePanel.hidden = !precautions.length;
+    guidanceStatus.hidden = precautions.length > 0 || Boolean(typedResult);
+    guidanceStatus.textContent = data.typed_failed ? "Written assessment incomplete. Media actions withheld; use manual guidance." : "No separate media precautions available. If in immediate danger, call 112; use manual guidance.";
+    document.getElementById("media-guidance-note").textContent = "Follow only if the stated conditions apply. Never delay emergency assistance.";
+    document.getElementById("media-evidence-details").open = !typedResult && !precautions.length && Boolean((data.observations || []).length);
     renderMediaGraph(data, files, precautions);
     precautions.forEach(function (item) {
       const card = document.createElement("article"); card.className = "attachment-observation";
       const title = document.createElement("strong"); title.textContent = item.condition + " " + item.title;
       const desc = document.createElement("p"); desc.textContent = item.instructions;
-      const label = document.createElement("label"); label.className = "conditional-check";
-      const checkbox = document.createElement("input"); checkbox.type = "checkbox";
-      label.append(checkbox, title); card.append(label, desc);
+      card.classList.add("precaution-card");
+      title.className = "precaution-title";
+      card.append(title, desc);
       (item.sources || []).forEach(function (source) {
         if (!isSafeHttpsUrl(source.url)) return;
         const link = document.createElement("a"); link.href = source.url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = source.title; card.appendChild(link);
       });
       guidance.appendChild(card);
     });
-    const note = document.createElement("p"); note.className = "help-text"; note.textContent = "For context-specific actions, describe details you know or select a category in Manual Emergency Fallback. No media observation is treated as a verified report quote.";
-    guidance.appendChild(note);
-    renderFollowup(document.getElementById("media-followup"), typedResult ? [] : (data.questions || []), true);
+
+    renderFollowup(document.getElementById("media-followup"), typedResult ? [] : compactQuestions([], data.questions, {}), true, data.possible_category);
   }
 
-  async function analyzeWithAttachments(rawText) {
+  async function analyzeWithAttachments(rawText, followup) {
     if (!consent.checked) { showFormError("Confirm permission to send attachments to Gemini."); consent.focus(); return; }
     if (rawText.length > maxTextLength) { showFormError("Report is too long."); return; }
     const generation = ++requestGeneration;
@@ -409,7 +514,11 @@
         return {status: response.status, body: await response.json()};
       } catch (_err) { return {status: 0, body: null}; }
     }
-    const mediaPromise = requestJson("/api/v1/media-bundle", {method:"POST",headers:{"X-Media-Consent":"yes"},body});
+    const prior = followup && followup.media;
+    const reusable = prior && sameAttachments(prior.files, files);
+    const mediaPromise = reusable
+      ? Promise.resolve({status: 200, body: {...prior.data, relationship_to_text: "", reused_observations: true}})
+      : requestJson("/api/v1/media-bundle", {method:"POST",headers:{"X-Media-Consent":"yes"},body});
     const payload = {input_type:"text", content:rawText, language:languageSelect.value, country:"IN"};
     if (locationInput.value.trim()) payload.location = locationInput.value.trim();
     // Separate text extraction preserves the existing typed-evidence boundary. Run both concurrently.
@@ -417,25 +526,42 @@
     const [media, text] = await Promise.all([mediaPromise, textPromise]);
     if (generation !== requestGeneration) return;
     mediaBusy = false; mediaController = null; refreshAttachments(); loadingPanel.hidden = true; analyzeBtn.disabled = false;
+    const mediaSucceeded = media.status === 200 && media.body && media.body.request_status === "media_analysis";
+    lastMedia = mediaSucceeded ? {files, data: media.body} : null;
     let typedResult = null;
     if (text) {
-      if (text.status === 200 && text.body && text.body.request_status !== "error") { typedResult = text.body; renderResults(typedResult); }
+      if (text.status === 200 && text.body && text.body.request_status !== "error" && text.body.request_status !== "degraded_ai_unavailable") {
+        typedResult = typedViewWithMedia(text.body, mediaSucceeded ? media.body : null);
+        lastTypedSummary = text.body.summary || "";
+        renderResults(typedResult);
+        analysisModeNote.textContent = "Mode: typed-report verification only · " + (mediaSucceeded ? "unconfirmed attachment observations" : "attachment analysis unavailable; incomplete assessment");
+      }
       else if (text.body && text.body.request_status === "degraded_ai_unavailable") showDegradedMessage(text.body.error && text.body.error.message, text.body.safety_screen_alert);
-      else showFormError((text.body && text.body.error && text.body.error.message) || "Typed report analysis failed. Use manual guidance.");
+      else {
+        document.getElementById("manual-guidance").open = true;
+        showFormError((text.body && text.body.error && text.body.error.message) || "Typed report analysis failed. Use manual guidance.");
+      }
     }
-    if (media.status === 200 && media.body && media.body.request_status === "media_analysis") {
+    if (mediaSucceeded) {
       // A failed text analysis may conceal conflicting hazards: withhold media precautions when text was supplied.
       const safeMedia = rawText && !typedResult ? {...media.body, conditional_guidance: [], typed_failed: true} : media.body;
       renderMediaResults(safeMedia, files, typedResult);
       if (typedResult) {
-        analysisModeNote.textContent = "Mode: multimodal assessment · typed-report verification + unconfirmed attachment observations";
-        const questions = Array.from(new Set([...(typedResult.clarification_questions || []), ...(media.body.questions || [])])).slice(0, 6);
+        analysisModeNote.textContent = "Written report · " + (media.body.reused_observations ? "Earlier unconfirmed media observations" : "Unconfirmed media observations");
+        const questions = compactQuestions(typedResult.clarification_questions, media.body.questions, typedResult, rawText);
         appendSimpleListItems(clarificationList, questions, "No further questions available.");
-        renderFollowup(document.getElementById("text-followup"), questions, true);
+        renderFollowup(document.getElementById("text-followup"), questions, true, undefined, true);
       }
     } else {
       renderMediaResults({possible_category:"unknown", observations:[], uncertainty:[]}, files, typedResult);
-      mediaResultError.textContent = (media.body && media.body.error && media.body.error.message) || "Attachment analysis failed. Use text or manual emergency guidance.";
+      mediaResultError.textContent = ((media.body && media.body.error && media.body.error.message) || "Attachment analysis failed.") + " Overall assessment is incomplete; use manual emergency guidance. Call 112 if anyone is in immediate danger.";
+      document.getElementById("media-guidance-status").hidden = true;
+      document.getElementById("manual-guidance").open = true;
+    }
+    if (text && !typedResult && followup && followup.previousSummary) {
+      const note = "Previous typed assessment (not updated; do not treat as current): " + followup.previousSummary;
+      mediaResultError.textContent = [mediaResultError.textContent, "Typed update failed.", note].filter(Boolean).join(" ");
+      lastTypedSummary = followup.previousSummary;
     }
     if (!typedResult && !mediaResults.hidden) mediaResults.scrollIntoView({block:"start"});
   }
@@ -501,7 +627,7 @@
     } else {
       verificationBadge.classList.add("verify-unverified");
     }
-    verificationBadge.textContent = "Evidence / guidance: " + (status || "Unverified");
+    verificationBadge.textContent = "Guidance: " + (status || "Unverified");
   }
 
   function updateChecklistProgress() {
@@ -517,10 +643,11 @@
     return el;
   }
 
-  function intelNode(container, title, subtitle, showDetail) {
+  function intelNode(container, title, subtitle, showDetail, semanticClass) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "intel-node";
+    if (semanticClass) button.classList.add(semanticClass);
     button.setAttribute("aria-pressed", "false");
     button.appendChild(intelText("strong", title));
     if (subtitle) button.appendChild(intelText("span", subtitle));
@@ -533,10 +660,10 @@
       showDetail();
     });
     container.appendChild(button);
+    return button;
   }
 
   function renderIntelligence(data) {
-    const vr = data.verification_results || {};
     const actions = data.approved_actions || [];
     const facts = data.reported_facts || [];
     const dangers = data.danger_indicators || [];
@@ -545,15 +672,10 @@
     const factNodes = document.getElementById("evidence-facts");
     const actionNodes = document.getElementById("evidence-actions");
     const evidenceDetail = document.getElementById("evidence-detail");
-    document.getElementById("intel-approved").textContent = actions.length;
-    document.getElementById("intel-withheld").textContent = (vr.withheld_actions || []).length;
-    document.getElementById("intel-stages").textContent = (vr.stages || []).length;
-    document.getElementById("intel-matched").textContent = data.ai_analyzed && Number.isInteger(vr.evidence_matched_count)
-      ? vr.evidence_matched_count : "—";
     [risk, riskDetail, factNodes, actionNodes, evidenceDetail].forEach(clearChildren);
     const center = document.createElement("div");
-    center.className = "risk-center";
-    center.appendChild(intelText("span", "Advisory urgency"));
+    center.className = "risk-center " + severityClass(data.urgency);
+    center.appendChild(intelText("span", data.media_context ? "Typed-report advisory urgency" : "Advisory urgency"));
     center.appendChild(intelText("strong", String(data.urgency || "unknown").toUpperCase()));
     center.appendChild(intelText("span", String(data.category || "Unknown").replace(/_/g, " ")));
     risk.appendChild(center);
@@ -567,7 +689,7 @@
         riskDetail.appendChild(intelText("strong", d.indicator || "Reported signal"));
         riskDetail.appendChild(intelText("p", d.evidence ? "Report quote: “" + d.evidence + "”" : "No report quote supplied."));
         riskDetail.appendChild(intelText("p", "Advisory severity: " + (d.severity || "unknown") + ". Interpretation not independently confirmed."));
-      });
+      }, severityClass(d.severity));
     });
     if (!dangers.length) links.appendChild(intelText("p", "No extracted signal available. This does not establish safety."));
     evidenceDetail.textContent = "Select a node to inspect the exact recorded evidence or sources.";
@@ -582,7 +704,11 @@
       });
     });
     actions.forEach(function (action) {
-      intelNode(actionNodes, action.title, String(action.priority || "unknown").toUpperCase(), function () {
+      const row = document.createElement("div"); row.className = "action-graph-row";
+      const actionCell = document.createElement("div"); actionCell.className = "action-graph-action";
+      const sourcesCell = document.createElement("div"); sourcesCell.className = "action-graph-sources";
+      row.append(actionCell, sourcesCell); actionNodes.appendChild(row);
+      intelNode(actionCell, action.title, String(action.priority || "unknown").toUpperCase(), function () {
         clearChildren(evidenceDetail);
         evidenceDetail.appendChild(intelText("strong", action.title));
         evidenceDetail.appendChild(intelText("p", action.instructions));
@@ -600,6 +726,19 @@
           } else p.textContent = label;
           evidenceDetail.appendChild(p);
         });
+      }, severityClass(action.priority));
+      const refs = action.source_references || [];
+      if (!refs.length) sourcesCell.appendChild(intelText("span", "No source reference", "help-text"));
+      refs.forEach(function (ref) {
+        intelNode(sourcesCell, ref.organization || "Source record", ref.title || "Recorded reference", function () {
+          clearChildren(evidenceDetail);
+          evidenceDetail.appendChild(intelText("strong", ref.title || "Source record"));
+          evidenceDetail.appendChild(intelText("p", "Recorded for: " + action.title));
+          if (isSafeHttpsUrl(ref.url)) {
+            const link = intelText("a", "Open recorded source"); link.href = ref.url; link.target = "_blank"; link.rel = "noopener noreferrer"; evidenceDetail.appendChild(link);
+          }
+          if (ref.review_date) evidenceDetail.appendChild(intelText("p", "Recorded review date: " + ref.review_date));
+        }, "source-graph-node");
       });
     });
     if (!facts.length) factNodes.appendChild(intelText("p", "No fact nodes available."));
@@ -611,10 +750,11 @@
     resultsSection.hidden = false;
 
     analysisModeNote.textContent = data.ai_analyzed
-      ? "Mode: Gemini structured extraction + 14-stage deterministic verification"
-      : "Mode: Manual fallback (no AI analysis; curated guidance)";
+      ? "AI-assisted · Source-checked guidance"
+      : "Manual guidance · No AI analysis";
 
     setUrgencyBadge(data.urgency, data.immediate_danger);
+    if (data.media_context) urgencyBadge.textContent = "Typed report urgency: " + String(data.urgency || "unknown").toUpperCase() + (data.immediate_danger ? " (Immediate Danger)" : "");
     setVerificationBadge(data.incident_verification_status);
     renderIntelligence(data);
 
@@ -636,12 +776,12 @@
     }
 
     summaryText.textContent = data.summary || "";
-    urgencyAdvisory.textContent = data.urgency_advisory_note || "";
+    urgencyAdvisory.textContent = data.ai_analyzed ? "Advisory urgency, not professional triage. No warning does not mean safe." : (data.urgency_advisory_note || "");
 
     // Metadata list
     clearChildren(metaDl);
     const metaRows = [
-      ["Category", data.category + (data.subcategory ? " (" + data.subcategory + ")" : "")],
+      [data.media_context ? "Typed-report category" : "Category", data.category + (data.subcategory ? " (" + data.subcategory + ")" : "")],
       [
         "Additional hazard labels (advisory)",
         data.additional_categories && data.additional_categories.length
@@ -697,7 +837,7 @@
     if (actions.length === 0) {
       noActionsNote.hidden = false;
       noActionsNote.textContent =
-        "No verified action steps were approved for this input. Please review the limitations below or call 112 for direct assistance.";
+        "No source-supported steps matched this report. If anyone is in danger, call 112.";
     } else {
       noActionsNote.hidden = true;
       actions.forEach(function (act, idx) {
@@ -737,12 +877,8 @@
 
         const srcP = document.createElement("div");
         srcP.className = "action-sources";
-        const orgNames = (act.source_references || [])
-          .map(function (r) {
-            return r.organization + " (reviewed " + r.review_date + ")";
-          })
-          .join("; ");
-        srcP.textContent = "Recorded source: " + (orgNames || act.verification_status);
+        const refCount = (act.source_references || []).length;
+        srcP.textContent = refCount ? refCount + (refCount === 1 ? " recorded source" : " recorded sources") + " · See evidence graph" : (act.verification_status || "Source unavailable");
 
         content.appendChild(titleRow);
         content.appendChild(instrP);
@@ -757,12 +893,9 @@
     updateChecklistProgress();
 
     // Clarifications & missing info
-    appendSimpleListItems(
-      clarificationList,
-      data.clarification_questions,
-      "No immediate clarification questions needed."
-    );
-    renderFollowup(document.getElementById("text-followup"), data.ai_analyzed ? (data.clarification_questions || []) : [], attachments.length > 0);
+    const questions = compactQuestions(data.clarification_questions, [], data, situationInput.value);
+    appendSimpleListItems(clarificationList, questions, "No further question flagged. Add new details if needed.");
+    renderFollowup(document.getElementById("text-followup"), data.ai_analyzed ? questions : [], attachments.length > 0, undefined, data.ai_analyzed === true);
     const missingCombined = Array.from(new Set([].concat(data.missing_information || [], data.uncertain_information || [])));
     appendSimpleListItems(missingList, missingCombined, "No critical omissions flagged.");
 
@@ -794,42 +927,26 @@
     });
     if (seenUrls.size === 0) {
       const li = document.createElement("li");
-      li.textContent = "No domain-specific guidance sources matched this request. Official 112 ERSS reference remains available above.";
+      li.textContent = "No matching guidance sources. Official 112 reference is above.";
       sourcesList.appendChild(li);
     }
 
-    appendSimpleListItems(limitationsList, data.limitations, "Standard decision-support limitations apply.");
-
-    // Audit trail
-    const vr = data.verification_results || {};
-    verificationDisclaimer.textContent = vr.independent_fact_check_disclaimer || "";
-
-    clearChildren(withheldList);
-    const withheld = vr.withheld_actions || [];
-    if (withheld.length === 0) {
-      const li = document.createElement("li");
-      li.textContent = "No candidate actions were withheld.";
-      withheldList.appendChild(li);
-    } else {
-      withheld.forEach(function (w) {
-        const li = document.createElement("li");
-        li.textContent = (w.title || w.action_id) + ": " + w.reason;
-        withheldList.appendChild(li);
-      });
-    }
-
-    clearChildren(stagesList);
-    (vr.stages || []).forEach(function (st) {
-      const li = document.createElement("li");
-      const mark = st.passed ? "PASS" : "INFO";
-      li.textContent = "[" + mark + "] " + st.stage_name + " — " + st.detail;
-      stagesList.appendChild(li);
-    });
+    // Surface only situation-specific constraints; generic safety notices are contextual in the template.
+    const notices = [];
+    const limitations = data.limitations || [];
+    if (limitations.some(item => item.includes("outside the Emergency"))) notices.push("Outside supported emergency categories.");
+    if (["historical", "hypothetical", "negated"].includes(data.temporality)) notices.push("Active emergency steps may not apply to this report.");
+    if ((data.verification_results || {}).withheld_actions?.length) notices.push("Some actions were withheld by safety or source checks.");
+    if (limitations.some(item => item.includes("identifier text was redacted"))) notices.push("Potential private identifier removed before AI analysis.");
+    if (limitations.some(item => item.includes("preloaded browser fallback"))) notices.push("Offline: previously loaded guidance only.");
+    appendSimpleListItems(assessmentNotices, notices, "");
+    assessmentNotices.hidden = !notices.length;
 
     resultsSection.scrollIntoView({ behavior: "auto", block: "start" });
   }
 
   function showDegradedMessage(message, safetyAlert) {
+    document.getElementById("manual-guidance").open = true;
     resultsSection.hidden = true;
     degradedPanel.hidden = false;
     degradedMessageEl.textContent =
@@ -931,7 +1048,9 @@
       showFormError("");
 
       const rawText = situationInput ? situationInput.value.trim() : "";
-      if (attachments.length) { analyzeWithAttachments(rawText); return; }
+      const followup = pendingFollowup; pendingFollowup = null;
+      if (!followup) { lastMedia = null; lastTypedSummary = ""; }
+      if (attachments.length) { analyzeWithAttachments(rawText, followup); return; }
       mediaResults.hidden = true;
       if (!rawText) {
         showFormError("Please describe the situation before clicking Analyze Situation.");
@@ -981,17 +1100,20 @@
           fallbackSubmitBtn.disabled = false;
 
           if (res.status === 200 && res.body && res.body.request_status !== "error") {
+            lastTypedSummary = res.body.summary || "";
             renderResults(res.body);
           } else if (res.body && res.body.request_status === "degraded_ai_unavailable") {
             showDegradedMessage(
               res.body.error && res.body.error.message,
               res.body.safety_screen_alert
             );
+            if (followup && followup.previousSummary) degradedMessageEl.appendChild(document.createTextNode(" Previous typed assessment (not updated; do not treat as current): " + followup.previousSummary));
           } else {
             const errMsg =
               (res.body && res.body.error && res.body.error.message) ||
               "Could not process the request. Please check your input or use Manual Fallback below.";
-            showFormError(errMsg);
+            if (res.status >= 500 || res.status === 429) document.getElementById("manual-guidance").open = true;
+            showFormError(errMsg + (followup && followup.previousSummary ? " Previous typed assessment (not updated): " + followup.previousSummary : ""));
           }
         })
         .catch(function () {
@@ -1001,7 +1123,7 @@
           fallbackSubmitBtn.disabled = false;
           setOnlineStatusBanner();
           showDegradedMessage(
-            "Network or server connection failed. Call 112 for emergencies or select a category in Manual Emergency Fallback below.",
+            "Network or server connection failed. Call 112 for emergencies or select a category in Manual Emergency Fallback below." + (followup && followup.previousSummary ? " Previous typed assessment (not updated; do not treat as current): " + followup.previousSummary : ""),
             null
           );
         });
