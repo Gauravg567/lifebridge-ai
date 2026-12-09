@@ -245,6 +245,11 @@ def _evaluate_action(
 
     Returns (approved_action, withhold_reason, clarification_hint).
     """
+    # A jammed flood exit is not evidence of earthquake-related structural damage.
+    # This record currently relies on earthquake guidance; withhold in flood cases.
+    if action.action_id == "act_trapped_stay_put_flood_door" and "flood" in active_categories:
+        return None, "Source applicability not established for a flood-related blocked exit.", None
+
     # Stage 8: Geographical applicability
     if action.country != country.upper():
         return None, f"Action applies to {action.country}, not {country.upper()}.", None

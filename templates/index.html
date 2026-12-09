@@ -86,23 +86,23 @@
     <div class="workspace-grid">
       <!-- Primary Input & Manual Fallback Column -->
       <section class="card input-card" aria-labelledby="report-heading">
-        <h2 id="report-heading">1. Describe the Situation (AI-Assisted Extraction)</h2>
+        <p class="section-kicker">01 / INCIDENT INTAKE</p>
+        <h2 id="report-heading">Describe the situation</h2>
         <p class="card-lead">
-          Enter unstructured, informal, or incomplete details in English, Hindi, or Hinglish.
+          Enter text in English, Hindi or Hinglish, attach photographs or voice notes, or combine them.
           LifeBridge AI extracts reported facts, checks contradictions, and matches guidance to curated source records.
         </p>
 
         <form id="analyze-form" novalidate>
           <div class="form-group">
-            <label for="situation-input">What is happening? <span class="required-mark">(required)</span></label>
+            <label for="situation-input">What is happening? <span class="help-text">(text or attachments)</span></label>
             <textarea
               id="situation-input"
               name="content"
               rows="5"
               maxlength="{{ max_text_length }}"
-              placeholder="Example: Water is entering our ground floor room and the front door is jammed, though everyone says it's fine..."
+              placeholder="Describe the situation, attach photos or voice notes, or combine them..."
               aria-describedby="situation-help char-count"
-              required
             ></textarea>
             <div class="field-meta">
               <span id="situation-help" class="help-text">
@@ -111,6 +111,19 @@
               <span id="char-count" class="char-count" aria-live="off">0 / {{ max_text_length }} characters</span>
             </div>
           </div>
+
+          <fieldset class="media-workspace composer-attachments" id="media-workspace">
+            <legend>Attachments</legend>
+            <div class="composer-toolbar">
+              <button type="button" class="secondary-btn attach-button" id="attach-button" aria-controls="attachment-picker">+ Add photos or audio</button>
+              <input type="file" id="attachment-picker" multiple hidden accept=".jpg,.jpeg,.png,.webp,.wav,.mp3,.mpeg,.mpga,.ogg,.opus,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,audio/ogg">
+              <span id="attachment-total" class="help-text" aria-live="polite">0 / 3 files</span>
+            </div>
+            <div id="attachment-list" class="attachment-list" aria-label="Selected attachments"></div>
+            <p id="attachment-status" class="help-text" role="status" aria-live="polite">Up to 3 files, 4 MB total. Photos: JPG/PNG/WebP (3 MB each). Audio: WAV/MP3/MPEG/OGG/Opus (1.5 MB each).</p>
+            <label class="media-consent"><input type="checkbox" id="media-consent"> I have permission to send these attachments to Google Gemini.</label>
+            <p class="help-text">Files are sent only when you select Analyze Situation. Do not share private identifiers. Media may contain metadata and cannot establish whether an incident is real or current. Call 112 if anyone is in danger.</p>
+          </fieldset>
 
           <div class="form-row">
             <div class="form-group">
@@ -171,7 +184,7 @@
       <!-- Independent Deterministic Manual Fallback Panel (Zero AI Calls) -->
       <section class="card fallback-card" aria-labelledby="fallback-heading">
         <div class="fallback-header">
-          <h2 id="fallback-heading">2. Manual Emergency Fallback (No AI Required)</h2>
+          <h2 id="fallback-heading">Manual emergency fallback</h2>
           <span class="mode-badge">AI-free fallback · Limited offline</span>
         </div>
         <p class="card-lead">
@@ -237,6 +250,35 @@
       <div id="degraded-screening" class="degraded-screening" hidden></div>
     </section>
 
+    <div id="media-anchor" hidden></div>
+    <section id="media-results" class="card media-results" aria-labelledby="media-results-title" aria-live="polite" hidden>
+      <p class="eyebrow-danger">MULTIMODAL INCIDENT INTELLIGENCE</p>
+      <h2 id="media-results-title">Multimodal evidence &amp; conditional guidance</h2>
+      <p class="card-lead">AI observations only. Media cannot independently establish authenticity, time, location or actual danger. The text action plan below, if present, is based on typed reports only.</p>
+      <p id="media-result-category"></p>
+      <div id="media-result-observations" class="attachment-list"></div>
+      <p id="media-result-comparison"></p>
+      <p id="media-cross-comparison"></p>
+      <section class="media-intel" aria-labelledby="media-risk-heading">
+        <h3 id="media-risk-heading">Media risk &amp; evidence graph</h3>
+        <p class="help-text">Select an observation or precaution to inspect its provenance. Links indicate an advisory category or recorded source, not confirmed causation.</p>
+        <div class="media-graph-grid">
+          <div><h4>Input observations</h4><div id="media-graph-inputs" class="intel-nodes"></div></div>
+          <div class="media-graph-center" id="media-graph-category"></div>
+          <div><h4>Conditional precautions</h4><div id="media-graph-actions" class="intel-nodes"></div></div>
+        </div>
+        <div id="media-graph-detail" class="media-graph-detail" role="status" aria-live="polite"></div>
+      </section>
+      <h3>Uncertainty</h3>
+      <ul id="media-result-uncertainty"></ul>
+      <h3>Conditional general precautions</h3>
+      <p id="media-guidance-note" class="help-text"></p>
+      <p>Call 112 if anyone is in immediate danger. Never delay assistance for this analysis.</p>
+      <div id="media-result-guidance"></div>
+      <div id="media-followup" class="followup-panel" hidden></div>
+      <p id="media-result-error" class="help-text" role="alert"></p>
+    </section>
+
     <!-- Structured Results Dashboard -->
     <section
       id="results-section"
@@ -294,7 +336,7 @@
       <article class="card checklist-card" aria-labelledby="checklist-heading">
         <div class="checklist-header">
           <div>
-            <h3 id="checklist-heading">Verified Action Checklist</h3>
+            <h3 id="checklist-heading">Source-supported action checklist</h3>
             <p class="checklist-disclaimer">
               Checking an item tracks your personal progress only &mdash; it does <strong>not</strong> contact authorities or perform the action.
             </p>
@@ -331,6 +373,7 @@
           <h4>Next Best Questions</h4>
           <p class="help-text">Answer only if already known or safe to do so. Never investigate a hazard or delay emergency assistance to answer these questions.</p>
           <ul id="clarification-list" class="detail-list"></ul>
+          <div id="text-followup" class="followup-panel" hidden></div>
           <h4>Missing or Uncertain Information</h4>
           <ul id="missing-list" class="detail-list"></ul>
         </article>

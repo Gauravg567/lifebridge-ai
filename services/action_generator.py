@@ -38,7 +38,7 @@ def build_clarification_questions(
     if extraction is not None and route.primary_category == "flood":
         questions = [
             "If already known, is a dry, safe route to a higher floor available?",
-            "How many people need rescue or help moving?",
+            "How many people need rescue or help moving, including anyone with limited mobility?",
             "Has anyone been able to contact emergency responders?",
         ]
         if any("water depth" in item.lower() for item in extraction.missing_information):

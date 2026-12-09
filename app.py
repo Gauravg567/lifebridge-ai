@@ -21,6 +21,15 @@ from services.input_validator import (
     validate_fallback_payload,
 )
 from services.knowledge_service import KnowledgeBase, load_knowledge_base
+from services.media_bundle import (
+    MAX_BUNDLE_REQUEST_BYTES,
+    analyze_media_bundle,
+    conditional_media_guidance,
+    media_intelligence,
+    validate_attachments,
+)
+from services.media_input import MAX_MEDIA_BYTES, normalize_media_type, validate_media
+from services.media_service import extract_media_draft
 from services.safety_screen import run_safety_screen
 
 logger = logging.getLogger("lifebridge")
@@ -146,6 +155,8 @@ def create_app(
         window_seconds=cfg.rate_limit_window_seconds,
     )
 
+    media_limiter = _InMemoryRateLimiter(max_requests=4, window_seconds=60)
+
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.config["DEBUG"] = False
     app.config["TESTING"] = False
@@ -183,7 +194,8 @@ def create_app(
             "default-src 'self'; "
             "script-src 'self'; "
             "style-src 'self'; "
-            "img-src 'self' data:; "
+            "img-src 'self' data: blob:; "
+            "media-src 'self' blob:; "
             "font-src 'self'; "
             "connect-src 'self'; "
             "object-src 'none'; "
@@ -256,6 +268,84 @@ def create_app(
             ),
             200,
         )
+
+    @app.post("/api/v1/media-draft")
+    def media_draft() -> tuple[Response, int]:
+        if not _is_origin_allowed(cfg):
+            return _error_response(cfg, "FORBIDDEN_ORIGIN", "Origin not allowed.", 403)
+        # Flask 3.1 supports a per-request limit. Keep the original JSON limits intact.
+        request.max_content_length = MAX_MEDIA_BYTES
+        if request.headers.get("X-Media-Consent") != "yes":
+            return _error_response(cfg, "CONSENT_REQUIRED", "Confirm permission to send the media to Gemini.", 400)
+        try:
+            mime = normalize_media_type(request.content_type)
+            data = request.get_data(cache=False)
+            mime = validate_media(data, mime)
+        except InputValidationError as exc:
+            return _error_response(cfg, exc.code, exc.message, exc.status_code)
+        client_key = _extract_client_ip(cfg)
+        allowed, retry_after = media_limiter.allow(client_key)
+        if not allowed:
+            response, status = _error_response(cfg, "RATE_LIMITED", "Media limit reached. Use text or manual guidance.", 429)
+            response.headers["Retry-After"] = str(retry_after)
+            return response, status
+        try:
+            draft = extract_media_draft(cfg, data, mime)
+        except GeminiServiceError as exc:
+            logger.warning("media_draft_failed code=%s", exc.code)
+            return _error_response(cfg, exc.code, exc.user_message, exc.http_status)
+        return jsonify({"request_status": "media_draft", "requires_user_review": True, **draft.model_dump()}), 200
+
+    @app.post("/api/v1/media-bundle")
+    def media_bundle() -> tuple[Response, int]:
+        if not _is_origin_allowed(cfg):
+            return _error_response(cfg, "FORBIDDEN_ORIGIN", "Origin not allowed.", 403)
+        request.max_content_length = MAX_BUNDLE_REQUEST_BYTES
+        request.max_form_memory_size = 262144
+        request.max_form_parts = 8
+        if request.headers.get("X-Media-Consent") != "yes":
+            return _error_response(cfg, "CONSENT_REQUIRED", "Confirm permission to send attachments to Gemini.", 400)
+        if request.mimetype != "multipart/form-data":
+            return _error_response(cfg, "UNSUPPORTED_MEDIA_TYPE", "Use multipart attachments.", 415)
+        try:
+            if set(request.files) != {"attachments"} or set(request.form) - {"content"}:
+                raise InputValidationError("INVALID_INPUT", "Unexpected attachment field.", 400)
+            text_values = request.form.getlist("content")
+            if len(text_values) > 1:
+                raise InputValidationError("INVALID_INPUT", "Duplicate report field.", 400)
+            text = text_values[0].strip() if text_values else ""
+            if text:
+                text = validate_analyze_payload({"content": text}, cfg).sanitized_text
+            uploads = request.files.getlist("attachments")
+            if not 1 <= len(uploads) <= 3:
+                raise InputValidationError("ATTACHMENT_COUNT", "Attach one to three files.", 400)
+            files = validate_attachments([
+                (upload.filename or "", upload.stream.read(3_000_001)) for upload in uploads
+            ])
+        except InputValidationError as exc:
+            return _error_response(cfg, exc.code, exc.message, exc.status_code)
+        allowed, retry_after = media_limiter.allow(_extract_client_ip(cfg))
+        if not allowed:
+            resp, status = _error_response(cfg, "RATE_LIMITED", "Media limit reached. Use text or manual guidance.", 429)
+            resp.headers["Retry-After"] = str(retry_after)
+            return resp, status
+        try:
+            result = analyze_media_bundle(cfg, files, text)
+        except GeminiServiceError as exc:
+            logger.warning("media_bundle_failed code=%s", exc.code)
+            return _error_response(cfg, exc.code, exc.user_message, exc.http_status)
+        intelligence = media_intelligence(result)
+        precautions = (
+            conditional_media_guidance(knowledge_base, result.possible_category)
+            if intelligence["relevant_attachments"] else []
+        )
+        return jsonify({
+            "request_status": "media_analysis",
+            **result.model_dump(),
+            "relevant_attachments": intelligence["relevant_attachments"],
+            "questions": intelligence["questions"],
+            "conditional_guidance": precautions + intelligence["extra_precautions"],
+        }), 200
 
     @app.post("/api/v1/analyze")
     def analyze() -> tuple[Response, int]:
@@ -428,7 +518,8 @@ def create_app(
         return _error_response(
             cfg,
             "PAYLOAD_TOO_LARGE",
-            f"Request body exceeds maximum size of {cfg.max_request_bytes} bytes.",
+            ("Media request exceeds the upload limit." if request.path in {"/api/v1/media-draft", "/api/v1/media-bundle"}
+             else f"Request body exceeds maximum size of {cfg.max_request_bytes} bytes."),
             413,
         )
 
