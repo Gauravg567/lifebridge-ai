@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ app_name }} — {{ tagline }}</title>
+  <meta name="description" content="LifeBridge AI: Pan-India emergency and disaster decision-support tool converting messy real-world reports into verified, source-supported actions.">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <header class="site-header" role="banner">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">LB</span>
+        <div>
+          <h1 class="brand-title">{{ app_name }}</h1>
+          <p class="brand-subtitle">{{ tagline }} &middot; {{ geographic_scope }}</p>
+        </div>
+      </div>
+      <div class="header-meta">
+        <span class="pill-tag">
+          Vertical: {{ vertical.vertical_name }}
+          {% if vertical.is_provisional %}(Provisional){% endif %}
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container main-layout" tabindex="-1">
+    <!-- Always-Accessible National Emergency Assistance Panel (Zero dependencies / Zero AI required) -->
+    <section class="emergency-panel" aria-labelledby="emergency-panel-heading">
+      <div class="emergency-panel-top">
+        <div>
+          <p class="eyebrow-danger">IMMEDIATE EMERGENCY ASSISTANCE &middot; PAN-INDIA</p>
+          <h2 id="emergency-panel-heading">National Emergency Helpline: 112</h2>
+          <p class="emergency-desc">
+            India&rsquo;s unified Emergency Response Support System (ERSS) connects you to
+            <strong>Police, Fire &amp; Rescue, Medical / Ambulance, and Disaster Management</strong>
+            across all 28 States and 8 Union Territories.
+          </p>
+        </div>
+        <div class="emergency-actions">
+          {% for contact in contacts %}
+          <a
+            href="{{ contact.tel_uri }}"
+            class="emergency-call-button"
+            aria-label="Call {{ contact.service_name }} on {{ contact.phone_number }}"
+          >
+            Call Emergency Services &mdash; {{ contact.phone_number }}
+          </a>
+          <button
+            type="button"
+            id="copy-112-btn"
+            class="secondary-btn copy-btn"
+            data-phone="{{ contact.phone_number }}"
+            aria-label="Copy emergency helpline number {{ contact.phone_number }}"
+          >
+            Copy Number ({{ contact.phone_number }})
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <p id="copy-status" class="sr-only" aria-live="polite"></p>
+
+      <div class="emergency-notice-box" role="note" aria-label="Static emergency safety notice">
+        <strong>Important Safety Notice:</strong> {{ static_emergency_notice }}
+        <span class="source-inline">
+          Official reference:
+          <a
+            href="https://www.mha.gov.in/emergency-response-support-system-erss"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Ministry of Home Affairs ERSS-112</a>
+        </span>
+      </div>
+    </section>
+
+    <!-- Connectivity / Offline resilience banner -->
+    <div id="network-banner" class="status-banner warning-banner" role="status" aria-live="polite" hidden>
+      You appear to be offline. Emergency helpline 112 and previously loaded baseline guidance remain available while this page stays open.
+    </div>
+
+    <div class="workspace-grid">
+      <!-- Primary Input & Manual Fallback Column -->
+      <section class="card input-card" aria-labelledby="report-heading">
+        <h2 id="report-heading">1. Describe the Situation (AI-Assisted Extraction)</h2>
+        <p class="card-lead">
+          Enter unstructured, informal, or incomplete details in English, Hindi, or Hinglish.
+          LifeBridge AI extracts reported facts, checks contradictions, and matches guidance to curated source records.
+        </p>
+
+        <form id="analyze-form" novalidate>
+          <div class="form-group">
+            <label for="situation-input">What is happening? <span class="required-mark">(required)</span></label>
+            <textarea
+              id="situation-input"
+              name="content"
+              rows="5"
+              maxlength="{{ max_text_length }}"
+              placeholder="Example: Water is entering our ground floor room and the front door is jammed, though everyone says it's fine..."
+              aria-describedby="situation-help char-count"
+              required
+            ></textarea>
+            <div class="field-meta">
+              <span id="situation-help" class="help-text">
+                No strict format needed. Misspellings, multiple hazards, and Hindi/Hinglish are supported.
+              </span>
+              <span id="char-count" class="char-count" aria-live="off">0 / {{ max_text_length }} characters</span>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="location-input">City, District, or State (optional)</label>
+              <input
+                type="text"
+                id="location-input"
+                name="location"
+                maxlength="150"
+                autocomplete="off"
+                placeholder="e.g., Patna, Bihar or Chennai"
+                aria-describedby="location-help"
+              >
+              <span id="location-help" class="help-text">
+                Never required. No GPS or automatic tracking is used.
+              </span>
+            </div>
+
+            <div class="form-group">
+              <label for="language-select">Language hint</label>
+              <select id="language-select" name="language">
+                <option value="auto" selected>Auto-detect (Recommended)</option>
+                <option value="en">English</option>
+                <option value="hi">Hindi (हिन्दी)</option>
+                <option value="hinglish">Hinglish</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="sample-bar" aria-label="Optional fictional sample inputs">
+            <span class="sample-label">Try fictional samples:</span>
+            <button type="button" class="chip-btn sample-btn" data-sample="I am fine, but the water is rising inside the house and I cannot open the door.">
+              Flood + Minimized Risk
+            </button>
+            <button type="button" class="chip-btn sample-btn" data-sample="Smoke is coming from the kitchen switchboard on the 3rd floor and my elderly grandfather is coughing inside.">
+              Fire &amp; Smoke
+            </button>
+            <button type="button" class="chip-btn sample-btn" data-sample="Highway par gaadi takra gayi hai, driver ko chot lagi hai aur traffic tez chal raha hai.">
+              Hinglish Road Crash
+            </button>
+          </div>
+
+          <div id="form-error" class="inline-error" role="alert" hidden></div>
+
+          <div class="form-actions">
+            <button type="submit" id="analyze-btn" class="primary-btn">
+              Analyze Situation
+            </button>
+            <button type="button" id="clear-btn" class="secondary-btn">
+              Clear
+            </button>
+          </div>
+
+          <p class="privacy-note" role="note">{{ privacy_notice }}</p>
+        </form>
+      </section>
+
+      <!-- Independent Deterministic Manual Fallback Panel (Zero AI Calls) -->
+      <section class="card fallback-card" aria-labelledby="fallback-heading">
+        <div class="fallback-header">
+          <h2 id="fallback-heading">2. Manual Emergency Fallback (No AI Required)</h2>
+          <span class="mode-badge">AI-free fallback · Limited offline</span>
+        </div>
+        <p class="card-lead">
+          If AI analysis is unavailable or you prefer direct guidance, select an emergency category below to load reviewed pan-India precautions immediately.
+        </p>
+
+        <div class="form-group">
+          <label for="fallback-category-select">Emergency Category</label>
+          <select id="fallback-category-select">
+            {% for cat in categories %}
+            <option value="{{ cat.category_id }}">{{ cat.display_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <fieldset id="fallback-conditions-fieldset" class="conditions-fieldset">
+          <legend>Optional specific conditions (helps refine verified steps)</legend>
+          <div id="fallback-conditions-list" class="conditions-list"></div>
+        </fieldset>
+
+        <div class="form-group">
+          <label for="fallback-location-input">City / State (optional)</label>
+          <input
+            type="text"
+            id="fallback-location-input"
+            maxlength="150"
+            autocomplete="off"
+            placeholder="Optional — only needed for regional alerts"
+          >
+        </div>
+
+        <button type="button" id="fallback-submit-btn" class="secondary-action-btn">
+          Get Verified Fallback Guidance
+        </button>
+      </section>
+    </div>
+
+    <!-- Loading & Status Announcement Region -->
+    <section
+      id="loading-panel"
+      class="card loading-card"
+      role="status"
+      aria-live="polite"
+      hidden
+    >
+      <div class="spinner" aria-hidden="true"></div>
+      <div>
+        <h2>Analyzing and verifying guidance&hellip;</h2>
+        <p>Checking reported facts, contradictions, and reviewed authoritative sources. For immediate danger, call 112 now without waiting.</p>
+      </div>
+    </section>
+
+    <!-- AI Degradation Notice (shown cleanly when Gemini fails while keeping 112 & fallback active) -->
+    <section
+      id="degraded-panel"
+      class="card degraded-card"
+      role="alert"
+      aria-live="assertive"
+      hidden
+    >
+      <h2 id="degraded-title">AI Analysis Temporarily Unavailable</h2>
+      <p id="degraded-message"></p>
+      <div id="degraded-screening" class="degraded-screening" hidden></div>
+    </section>
+
+    <!-- Structured Results Dashboard -->
+    <section
+      id="results-section"
+      class="results-dashboard"
+      aria-labelledby="results-heading"
+      aria-live="polite"
+      hidden
+    >
+      <div class="results-header">
+        <div>
+          <h2 id="results-heading">Structured Verification &amp; Action Plan</h2>
+          <p id="analysis-mode-note" class="mode-subtitle"></p>
+        </div>
+        <div class="status-badges">
+          <span id="urgency-badge" class="status-pill"></span>
+          <span id="verification-badge" class="status-pill"></span>
+        </div>
+      </div>
+
+      <!-- Contradiction / Minimized Danger Alert -->
+      <div id="contradiction-alert" class="alert-box contradiction-box" role="alert" hidden>
+        <h3>Potential Minimized Danger / Contradiction Detected</h3>
+        <ul id="contradiction-list"></ul>
+      </div>
+
+      <section class="intelligence-overview" aria-label="Incident overview">
+        <div class="overview-stat"><span>Approved actions</span><strong id="intel-approved">0</strong></div>
+        <div class="overview-stat"><span>Withheld actions</span><strong id="intel-withheld">0</strong></div>
+        <div class="overview-stat"><span>Checks reported</span><strong id="intel-stages">0</strong></div>
+        <div class="overview-stat"><span>Matched fact quotes</span><strong id="intel-matched">—</strong></div>
+      </section>
+
+      <!-- Core Summary & Advisory Limitations -->
+      <div class="results-grid">
+        <article class="card">
+          <h3>Situation Summary</h3>
+          <p id="summary-text" class="summary-text"></p>
+          <dl class="meta-dl" id="meta-dl"></dl>
+          <p id="urgency-advisory" class="advisory-note"></p>
+        </article>
+
+        <article class="card">
+          <h3>Reported Facts &amp; Danger Indicators</h3>
+          <p class="provenance-note">
+            Distinction: Facts below reflect user-reported statements matched against input text, not independent field confirmation.
+          </p>
+          <h4>Danger Indicators</h4>
+          <ul id="danger-list" class="detail-list"></ul>
+          <h4>Extracted / Reported Facts</h4>
+          <ul id="facts-list" class="detail-list"></ul>
+        </article>
+      </div>
+
+      <!-- Prioritized Interactive Action Checklist -->
+      <article class="card checklist-card" aria-labelledby="checklist-heading">
+        <div class="checklist-header">
+          <div>
+            <h3 id="checklist-heading">Verified Action Checklist</h3>
+            <p class="checklist-disclaimer">
+              Checking an item tracks your personal progress only &mdash; it does <strong>not</strong> contact authorities or perform the action.
+            </p>
+          </div>
+          <span id="checklist-progress" class="progress-counter">0 / 0 completed</span>
+        </div>
+        <ul id="action-checklist" class="action-checklist"></ul>
+        <p id="no-actions-note" class="empty-note" hidden></p>
+      </article>
+
+      <!-- Interactive intelligence views. No additional AI requests. -->
+      <section class="card intelligence-card" aria-labelledby="risk-graph-heading">
+        <p class="intel-kicker">INCIDENT INTELLIGENCE / 01</p>
+        <h3 id="risk-graph-heading">Risk Reasoning Graph</h3>
+        <p class="intel-note">Explore the reported danger signals associated with this incident. Connections summarize the result; they are not a causal model or a professional triage decision.</p>
+        <div id="risk-graph" class="risk-graph" aria-label="Reported risk signals and advisory urgency"></div>
+        <div id="risk-detail" class="intel-detail" role="status" aria-live="polite"></div>
+      </section>
+      <section class="card intelligence-card" aria-labelledby="evidence-graph-heading">
+        <p class="intel-kicker">INCIDENT INTELLIGENCE / 02</p>
+        <h3 id="evidence-graph-heading">Evidence Intelligence Graph</h3>
+        <p class="intel-note">Select a fact to inspect its report quote, or an approved action to inspect its recorded source links. Quote matching is not independent fact verification.</p>
+        <div class="evidence-grid">
+          <div><h4>Report → extracted facts</h4><div id="evidence-facts" class="intel-nodes"></div></div>
+          <div><h4>Approved actions → source records</h4><div id="evidence-actions" class="intel-nodes"></div></div>
+        </div>
+        <div id="evidence-detail" class="intel-detail" role="status" aria-live="polite"></div>
+      </section>
+
+      <!-- Clarification & Uncertainties -->
+      <div class="results-grid">
+        <article class="card">
+          <h3>Clarification &amp; Missing Information</h3>
+          <h4>Next Best Questions</h4>
+          <p class="help-text">Answer only if already known or safe to do so. Never investigate a hazard or delay emergency assistance to answer these questions.</p>
+          <ul id="clarification-list" class="detail-list"></ul>
+          <h4>Missing or Uncertain Information</h4>
+          <ul id="missing-list" class="detail-list"></ul>
+        </article>
+
+        <article class="card">
+          <h3>Supporting Authoritative Sources</h3>
+          <ul id="sources-list" class="detail-list"></ul>
+          <h4>Important Limitations</h4>
+          <ul id="limitations-list" class="detail-list"></ul>
+        </article>
+      </div>
+
+      <!-- Deterministic Verification Audit Trail -->
+      <details class="card audit-details">
+        <summary>Deterministic Verification Audit Trail &amp; Withheld Actions</summary>
+        <div class="audit-body">
+          <p id="verification-disclaimer" class="help-text"></p>
+          <h4>Withheld Candidate Actions</h4>
+          <ul id="withheld-list" class="detail-list"></ul>
+          <h4>Verification Trace</h4>
+          <ol id="stages-list" class="stages-list"></ol>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="site-footer" role="contentinfo">
+    <div class="container footer-inner">
+      <p>
+        <strong>{{ app_name }}</strong> &middot; Pan-India Emergency Decision-Support Prototype
+        &middot; Vertical: {{ vertical.vertical_name }}{% if vertical.is_provisional %} (Provisional){% endif %}
+      </p>
+      <p class="footer-note">
+        First-time loading and AI-assisted extraction require internet connectivity. Previously loaded 112 details and manual fallback categories remain accessible locally during brief disconnections.
+      </p>
+    </div>
+  </footer>
+
+  <script id="lifebridge-bootstrap" type="application/json">{{ bootstrap_json | safe }}</script>
+  <script src="{{ url_for('static', filename='js/script.js') }}" defer></script>
+</body>
+</html>

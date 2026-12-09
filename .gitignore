@@ -149,9 +149,24 @@ activemq-data/
 # SageMath parsed files
 *.sage.py
 
-# Environments
+# Environments and secrets
 .env
+.env.*
+*.env
 .envrc
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+*service-account*.json
+*service_account*.json
+*secret*.json
+local_settings.py
+config.local.*
+secrets/
+credentials/
+.venv/
 .venv
 env/
 venv/
@@ -221,3 +236,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Vercel local configuration
+.vercel/

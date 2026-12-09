@@ -1,0 +1,204 @@
+{
+  "schema_version": "1.0.0",
+  "review_policy": "Sources are manually inspected against official portals and expire after 180 days unless re-verified.",
+  "sources": [
+    {
+      "source_id": "src_mha_erss_112",
+      "organization_name": "Ministry of Home Affairs (MHA), Government of India",
+      "title": "Emergency Response Support System (ERSS) — One India One Emergency Number 112",
+      "url": "https://www.mha.gov.in/emergency-response-support-system-erss",
+      "reviewed_guidance": "Dial 112 anywhere across all 28 States and 8 Union Territories of India for unified emergency dispatch covering Police, Health/Medical, Fire, Disaster, Women, and Child emergencies.",
+      "geographical_region": "Pan-India",
+      "country": "IN",
+      "supported_action_ids": [
+        "act_call_112_immediate",
+        "act_call_112_medical",
+        "act_call_112_crash",
+        "act_call_112_fire",
+        "act_call_112_trapped",
+        "act_call_112_natural_disaster",
+        "act_call_112_public_safety"
+      ],
+      "review_date": "2026-12-09",
+      "review_expires_at": "2027-06-07",
+      "review_status": "reviewed",
+      "active": true
+    },
+    {
+      "source_id": "src_ndma_sachet_flood",
+      "organization_name": "National Disaster Management Authority (NDMA), Government of India (SACHET)",
+      "title": "NDMA / SACHET Flood Safety Guidelines",
+      "url": "https://sachet.ndma.gov.in/",
+      "reviewed_guidance": "Move to higher ground or upper floors; turn off main electrical switches and gas valves only if safe and dry; do not walk, swim, or drive through floodwater; avoid fallen electric poles and drains; drink only boiled or chlorinated water.",
+      "geographical_region": "Pan-India",
+      "country": "IN",
+      "supported_action_ids": [
+        "act_flood_higher_ground",
+        "act_flood_avoid_water",
+        "act_flood_utilities_off",
+        "act_flood_safe_water"
+      ],
+      "review_date": "2026-12-09",
+      "review_expires_at": "2027-06-07",
+      "review_status": "reviewed",
+      "active": true
+    },
+    {
+      "source_id": "src_ndma_fire",
+      "organization_name": "National Disaster Management Authority (NDMA), Government of India",
+      "title": "NDMA Fire & Structural Evacuation Guidance",
+      "url": "https://www.ndma.gov.in/",
+      "reviewed_guidance": "Alert occupants and evacuate via stairs—never use elevators; crawl low below smoke; feel closed doors with the back of your hand before opening and use another route if hot; stop, drop, and roll if clothes catch fire; never pour water on electrical or oil fires; never re-enter a burning structure.",
+      "geographical_region": "Pan-India",
+      "country": "IN",
+      "supported_action_ids": [
+        "act_fire_evacuate_stairs",
+        "act_fire_crawl_smoke",
+        "act_fire_check_door_heat",
+        "act_fire_no_water_electrical_oil",
+        "act_fire_gas_ventilation"
+      ],
+      "review_date": "2026-12-09",
+      "review_expires_at": "2027-06-07",
+      "review_status": "reviewed",
+      "active": true
+    },
+    {
+      "source_id": "src_ndma_earthquake",
+      "organization_name": "National Disaster Management Authority (NDMA), Government of India",
+      "title": "NDMA Earthquake & Structural Entrapment Safety Guidelines",
+      "url": "https://www.ndma.gov.in/",
+      "reviewed_guidance": "Drop, Cover under sturdy furniture, and Hold On until shaking stops; never use lifts; move to open space outdoors away from buildings and power lines; if trapped under debris, cover mouth against dust, tap on pipes or walls instead of shouting, and do not light matches or flames.",
+      "geographical_region": "Pan-India",
+      "country": "IN",
+      "supported_action_ids": [
+        "act_eq_drop_cover_hold",
+        "act_eq_no_flames_lifts",
+        "act_trapped_signal_safely",
+        "act_trapped_stay_put_flood_door"
+      ],
+      "review_date": "2026-12-09",
+      "review_expires_at": "2027-06-07",
+      "review_status": "reviewed",
+      "active": true
+    },
+    {
+      "source_id": "src_imd_cyclone",
+      "organization_name": "India Meteorological Department (IMD) & NDMA, Government of India",
+      "title": "IMD Weather Warnings & NDMA Cyclone Safety Advisories",
+      "url": "https://mausam.imd.gov.in/",
+      "reviewed_guidance": "Monitor official IMD and SACHET alerts; switch off electrical mains and stay indoors away from glass during severe winds; do not go outside during the temporary calm of the cyclone eye; follow district/coastal evacuation bulletins where applicable.",
+      "geographical_region": "Pan-India (Coastal evacuation guidance requires district/state context)",
+      "country": "IN",
+      "supported_action_ids": [
+        "act_cyclone_stay_indoors_eye",
+        "act_cyclone_coastal_evac_regional",
+        "act_infra_power_lines"
+      ],
+      "review_date": "2026-12-09",
+      "review_expires_at": "2027-06-07",
+      "review_status": "reviewed",
+      "active": true
+    },
+    {
+      "source_id": "src_who_drowning",
+      "organization_name": "World Health Organization (WHO)",
+      "title": "WHO Drowning Prevention and Safe Water Rescue Guidance",
+      "url": "https://www.who.int/news-room/fact-sheets/detail/drowning",
+      "reviewed_guidance": "Prioritize rescuer safety—never enter fast-flowing or hazardous water; reach or throw a floating aid from secure ground; call emergency medical services immediately if anyone is submerged or unresponsive.",
+      "geographical_region": "Pan-India (Global WHO Public Health Guidance)",
+      "country": "IN",
+      "supported_action_ids": [
+        "act_flood_avoid_water",
+        "act_flood_higher_ground"
+      ],
+      "review_date": "2026-12-09",
+      "review_expires_at": "2027-06-07",
+      "review_status": "reviewed",
+      "active": true
+    },
+    {
+      "source_id": "src_who_burns",
+      "organization_name": "World Health Organization (WHO)",
+      "title": "WHO Burns Fact Sheet — First Aid Guidance",
+      "url": "https://www.who.int/news-room/fact-sheets/detail/burns",
+      "reviewed_guidance": "Stop heat exposure safely; cool thermal burns with cool running water for around 20 minutes while keeping the person warm; remove tight jewelry or loose non-stuck clothing early; cover loosely with clean cloth and seek medical care.",
+      "geographical_region": "Pan-India (Global WHO Public Health Guidance)",
+      "country": "IN",
+      "supported_action_ids": [
+        "act_med_cool_thermal_burn"
+      ],
+      "review_date": "2026-12-09",
+      "review_expires_at": "2027-06-07",
+      "review_status": "reviewed",
+      "active": true
+    },
+    {
+      "source_id": "src_who_road_crash",
+      "organization_name": "World Health Organization (WHO)",
+      "title": "WHO Road Traffic Injuries — Post-Crash Emergency Care",
+      "url": "https://www.who.int/news-room/fact-sheets/detail/road-traffic-injuries",
+      "reviewed_guidance": "Protect yourself and the scene from oncoming traffic; summon emergency medical services (112) immediately since delays of minutes impact survival; avoid moving an injured person unnecessarily unless immediate fire or traffic danger exists.",
+      "geographical_region": "Pan-India (Global WHO Public Health Guidance)",
+      "country": "IN",
+      "supported_action_ids": [
+        "act_call_112_crash",
+        "act_crash_scene_safety",
+        "act_crash_avoid_moving_injured"
+      ],
+      "review_date": "2026-12-09",
+      "review_expires_at": "2027-06-07",
+      "review_status": "reviewed",
+      "active": true
+    },
+    {
+      "source_id": "src_who_heatwaves",
+      "organization_name": "World Health Organization (WHO)",
+      "title": "WHO Heatwaves & Heat Illness Guidance",
+      "url": "https://www.who.int/health-topics/heatwaves",
+      "reviewed_guidance": "Move the affected person to shade or a cool indoor area, apply cool wet cloths to cool the body, and call 112 urgently if confusion, fainting, or high fever occurs.",
+      "geographical_region": "Pan-India (Global WHO Public Health Guidance)",
+      "country": "IN",
+      "supported_action_ids": [
+        "act_med_heat_cooling"
+      ],
+      "review_date": "2026-12-09",
+      "review_expires_at": "2027-06-07",
+      "review_status": "reviewed",
+      "active": true
+    },
+    {
+      "source_id": "src_who_landslides",
+      "organization_name": "World Health Organization (WHO)",
+      "title": "WHO Landslides Emergency Safety Guidance",
+      "url": "https://www.who.int/health-topics/landslides",
+      "reviewed_guidance": "Move away from steep slopes, debris channels, and unstable ground immediately; alert neighbors and emergency services (112); stay clear of the slide path as secondary slides may follow.",
+      "geographical_region": "Pan-India (Global WHO Public Health Guidance)",
+      "country": "IN",
+      "supported_action_ids": [
+        "act_landslide_move_away"
+      ],
+      "review_date": "2026-12-09",
+      "review_expires_at": "2027-06-07",
+      "review_status": "reviewed",
+      "active": true
+    },
+    {
+      "source_id": "src_mohfw_health",
+      "organization_name": "Ministry of Health and Family Welfare (MoHFW), Government of India",
+      "title": "MoHFW National Emergency Health Guidance",
+      "url": "https://www.mohfw.gov.in/",
+      "reviewed_guidance": "For unconsciousness, breathing distress, severe bleeding, chest pain, or poisoning/snakebite, call 112 immediately for ambulance dispatch and follow trained dispatcher instructions without attempting unverified treatments.",
+      "geographical_region": "Pan-India",
+      "country": "IN",
+      "supported_action_ids": [
+        "act_call_112_medical",
+        "act_med_monitor_airway_dispatcher"
+      ],
+      "review_date": "2026-12-09",
+      "review_expires_at": "2027-06-07",
+      "review_status": "reviewed",
+      "active": true
+    }
+  ]
+}

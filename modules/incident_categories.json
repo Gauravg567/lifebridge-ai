@@ -1,0 +1,128 @@
+{
+  "schema_version": "1.0.0",
+  "vertical": {
+    "vertical_id": "emergency_and_disaster_response",
+    "vertical_name": "Emergency and Disaster Response",
+    "is_provisional": true,
+    "status_note": "Provisional vertical pending official competition vertical confirmation; configured via modules/incident_categories.json.",
+    "primary_persona": "Ordinary citizens in India facing potentially dangerous or chaotic real-world emergencies",
+    "geographic_scope": "Pan-India (All 28 States and 8 Union Territories)",
+    "supported_countries": ["IN"]
+  },
+  "categories": [
+    {
+      "category_id": "flood",
+      "display_name": "Floods & Rising Water",
+      "description": "Rising floodwater, waterlogged homes or streets, flash floods, or floodwater entrapment.",
+      "manual_fallback_enabled": true,
+      "default_urgency": "high",
+      "clarification_prompts": [
+        "Is water actively rising inside the building or blocking exits?",
+        "Are any live electrical wires, appliances, or submerged outlets nearby?",
+        "What city, district, or state are you in (optional, for regional applicability)?"
+      ],
+      "manual_condition_options": [
+        {"id": "trapped_indoors", "label": "Water is blocking doors or trapping people indoors"},
+        {"id": "electrical_risk_near_water", "label": "Electrical outlets or downed wires are near water"}
+      ]
+    },
+    {
+      "category_id": "fire",
+      "display_name": "Fire, Smoke & Gas Leak",
+      "description": "Building fire, heavy smoke, electrical fire, cooking oil fire, burns, or suspected gas leak.",
+      "manual_fallback_enabled": true,
+      "default_urgency": "critical",
+      "clarification_prompts": [
+        "Is anyone trapped inside or exposed to heavy smoke?",
+        "What caused the fire (electrical equipment, cooking oil/grease, gas cylinder, or unknown)?",
+        "Are all occupants safely outside at an assembly point?"
+      ],
+      "manual_condition_options": [
+        {"id": "smoke_present", "label": "Heavy smoke is filling the room or hallway"},
+        {"id": "gas_leak_suspected", "label": "Gas smell or cylinder leak is suspected"},
+        {"id": "electrical_or_oil_fire", "label": "Fire involves electricity or cooking oil"}
+      ]
+    },
+    {
+      "category_id": "trapped_structural",
+      "display_name": "Trapped in Building / Collapse",
+      "description": "People stuck behind jammed doors, trapped in elevators, under debris, or structural collapse.",
+      "manual_fallback_enabled": true,
+      "default_urgency": "critical",
+      "clarification_prompts": [
+        "How many people are trapped and can everyone breathe normally?",
+        "Is there rising water, smoke, gas odor, or unstable masonry nearby?",
+        "Which floor or part of the structure are people in?"
+      ],
+      "manual_condition_options": [
+        {"id": "under_debris", "label": "Someone is trapped under rubble or collapsed structure"},
+        {"id": "elevator_stuck", "label": "People are trapped inside an elevator or lift"}
+      ]
+    },
+    {
+      "category_id": "medical_emergency",
+      "display_name": "Medical Emergency",
+      "description": "Unconsciousness, breathing difficulty, severe bleeding, burns, drowning, heatstroke, chest pain, or snakebite.",
+      "manual_fallback_enabled": true,
+      "default_urgency": "critical",
+      "clarification_prompts": [
+        "Is the affected person conscious and breathing normally?",
+        "Is there active severe bleeding, thermal burn, or suspected spine/neck trauma?",
+        "What city or state are you located in (optional)?"
+      ],
+      "manual_condition_options": [
+        {"id": "unresponsive_or_breathing_issue", "label": "Person is unresponsive or struggling to breathe"},
+        {"id": "thermal_burn", "label": "Person has a thermal burn from heat or flame"},
+        {"id": "heat_illness", "label": "Suspected heatstroke or severe heat exhaustion"}
+      ]
+    },
+    {
+      "category_id": "road_accident",
+      "display_name": "Road Traffic Crash",
+      "description": "Vehicle collision, overturned vehicle, highway accident, or injured pedestrians.",
+      "manual_fallback_enabled": true,
+      "default_urgency": "high",
+      "clarification_prompts": [
+        "Is anyone injured, unconscious, or trapped inside a vehicle?",
+        "Is there leaking fuel, fire risk, or oncoming highway traffic danger?",
+        "What nearby landmark, highway number, or city/state identifies the crash site?"
+      ],
+      "manual_condition_options": [
+        {"id": "person_injured_crash", "label": "Someone is injured or unable to move safely"},
+        {"id": "traffic_exposure", "label": "Scene is exposed to active oncoming traffic"}
+      ]
+    },
+    {
+      "category_id": "natural_disaster",
+      "display_name": "Earthquake, Cyclone & Landslide",
+      "description": "Earthquake tremors, cyclone winds, landslide/mudslide, or thunderstorm lightning.",
+      "manual_fallback_enabled": true,
+      "default_urgency": "high",
+      "clarification_prompts": [
+        "Which hazard is occurring (earthquake, cyclone, landslide, or lightning)?",
+        "Are you currently indoors, outdoors, or in a coastal or hilly zone?",
+        "What district or state are you in (required before coastal/regional advisories)?"
+      ],
+      "manual_condition_options": [
+        {"id": "earthquake_active", "label": "Earthquake shaking or recent strong tremor"},
+        {"id": "cyclone_active", "label": "Severe cyclone winds or storm advisory"},
+        {"id": "landslide_active", "label": "Landslide, mudslide, or falling rocks on slope"}
+      ]
+    },
+    {
+      "category_id": "public_safety_hazard",
+      "display_name": "Dangerous Infrastructure & Safety",
+      "description": "Fallen live power lines, electrocution risk, open manholes, toxic fumes, or immediate physical safety threats.",
+      "manual_fallback_enabled": true,
+      "default_urgency": "high",
+      "clarification_prompts": [
+        "Are people currently at safe distance from the hazard (e.g., downed power lines or toxic fumes)?",
+        "Has anyone received an electric shock or been exposed to hazardous fumes?"
+      ],
+      "manual_condition_options": [
+        {"id": "downed_power_line", "label": "Downed power line or live electrical hazard"},
+        {"id": "toxic_gas_or_fumes", "label": "Hazardous fumes, chemical odor, or gas leak"}
+      ]
+    }
+  ]
+}

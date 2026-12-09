@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0.0",
+  "contacts": [
+    {
+      "contact_id": "in_erss_112",
+      "service_name": "National Emergency Helpline (ERSS-112)",
+      "phone_number": "112",
+      "tel_uri": "tel:112",
+      "service_category": "Unified Emergency Response (Police, Fire, Medical/Ambulance, Disaster Rescue)",
+      "covered_services": [
+        "Police Assistance",
+        "Fire & Rescue",
+        "Medical / Ambulance",
+        "Disaster Management",
+        "Women & Child Safety"
+      ],
+      "geographical_applicability": "Pan-India (All 28 States and 8 Union Territories)",
+      "country": "IN",
+      "authoritative_source_url": "https://www.mha.gov.in/emergency-response-support-system-erss",
+      "source_organization": "Ministry of Home Affairs (MHA), Government of India",
+      "review_date": "2026-12-09",
+      "verification_status": "Source-supported",
+      "active": true
+    }
+  ]
+}
