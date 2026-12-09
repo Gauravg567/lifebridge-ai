@@ -284,3 +284,13 @@ Official deployment guide: <https://vercel.com/docs/frameworks/backend/flask>.
 - **Media authenticity:** No independent authentication, reliable AI-image detection, or proof of a shared incident across attachments. Agreement is consistency, not verification.
 - **Sources and live alerts:** No live alert retrieval or independent incident verification. Source review metadata and rule checks do not guarantee that every action is appropriate.
 - **Privacy:** Avoid submitting real personal or medical details in demonstrations. Gemini processes submitted text and consented attachments; files may contain private information and metadata, and limited redaction does not guarantee anonymization. No durable incident storage is intended by the application; provider processing is subject to provider terms.
+
+## Final performance and maintainability increment
+
+- Request-local evidence preparation avoids repeatedly normalizing the entire report; no incident cache is shared between users.
+- The startup knowledge catalog is indexed by category; candidate order, country filters and safety checks are unchanged.
+- Only static Pydantic schema definitions are memoized, with a fresh copy supplied per request. Per-request Gemini clients are closed on success and failure.
+- Pure frontend incident logic is isolated and imported directly by regression tests. All three request paths share the JSON transport helper; superseded browser requests are aborted, although an already-running upstream request may still complete.
+- Combined text/media requests remain concurrent. Reused observations no longer construct an unused multipart body. Media observations remain visible without opening technical graph details.
+- Local and Vercel static assets are checked for consistency by regression tests. No new external runtime dependencies or extra AI calls are introduced on the normal successful path.
+- Run the existing test suites plus `tests/test_efficiency.py` and `tests/test_efficiency_frontend.cjs`. Reproduce component microbenchmarks with `python -m scripts.benchmark_efficiency`; it compares equivalent results and prints median timings. Live Gemini latency depends on the provider. Do not infer professional emergency validation from these software tests.

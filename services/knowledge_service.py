@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from config import AppConfig
@@ -25,6 +25,17 @@ class KnowledgeBase:
     sources_by_id: dict[str, SourceRecord]
     actions: tuple[ActionRecord, ...]
     contacts: tuple[EmergencyContactRecord, ...]
+
+    _actions_by_category: dict[str, tuple[ActionRecord, ...]] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        """Index the startup catalog; category membership is fixed until reload."""
+        buckets: dict[str, list[ActionRecord]] = {}
+        for action in self.actions:
+            buckets.setdefault(action.category, []).append(action)
+        object.__setattr__(self, "_actions_by_category", {
+            category: tuple(actions) for category, actions in buckets.items()
+        })
 
     def get_category(self, category_id: str) -> dict[str, object] | None:
         """Return category metadata by canonical ID if configured."""
@@ -49,11 +60,10 @@ class KnowledgeBase:
         seen: set[str] = set()
         candidates: list[ActionRecord] = []
         for cat in categories:
-            for action in self.actions:
+            for action in self._actions_by_category.get(cat, ()):
                 if (
                     action.active
                     and action.country == target
-                    and action.category == cat
                     and action.action_id not in seen
                 ):
                     seen.add(action.action_id)
@@ -64,14 +74,14 @@ class KnowledgeBase:
         """Build pre-reviewed baseline actions per category for offline fallback resilience."""
         preview: dict[str, list[dict[str, object]]] = {}
         today = dt.date.today()
+        target = country.upper()
         for cat in self.categories:
             cat_id = str(cat["category_id"])
             cat_actions: list[dict[str, object]] = []
-            for action in self.actions:
+            for action in self._actions_by_category.get(cat_id, ()):
                 if (
                     action.active
-                    and action.country == country.upper()
-                    and action.category == cat_id
+                    and action.country == target
                     and not action.required_confirmed_context
                     and not action.requires_regional_confirmation
                 ):
@@ -83,7 +93,7 @@ class KnowledgeBase:
                             not src
                             or not src.active
                             or src.review_status != "reviewed"
-                            or src.country != country.upper()
+                            or src.country != target
                             or action.action_id not in src.supported_action_ids
                         ):
                             all_sources_valid = False

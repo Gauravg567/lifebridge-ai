@@ -26,8 +26,20 @@ from schemas import (
     VerifiedFactItem,
 )
 from services.domain_router import DomainRouteResult
+from services.evidence import (
+    EvidenceMatcher,
+    sanitize_unapproved_phone_numbers,
+    verify_evidence_in_input,
+)
 from services.knowledge_service import KnowledgeBase
 from services.safety_screen import SafetyScreenResult
+
+__all__ = [
+    "VerificationResult",
+    "sanitize_unapproved_phone_numbers",
+    "verify_evidence_in_input",
+    "verify_incident",
+]
 
 _PRIORITY_ORDER: dict[str, int] = {
     "critical": 1,
@@ -43,70 +55,6 @@ _URGENCY_RANK: dict[UrgencyLevel, int] = {
     "low": 1,
     "unknown": 0,
 }
-
-# Matches phone-like patterns (e.g., 10-digit mobile, 100/101/108/112/1800..., +91...)
-_PHONE_MENTION_RE = re.compile(
-    r"(?:\+?\d[\d\s\-]{7,14}\d|\b(?:call|dial|helpline|number|phone)\s*[:\-]?\s*(\d{3,11})\b)",
-    re.IGNORECASE,
-)
-_STANDALONE_SHORT_CODE_RE = re.compile(r"\b\d{3,5}\b")
-
-
-def _normalize_text(text: str) -> str:
-    """Normalize text for deterministic substring evidence matching."""
-    lowered = text.lower()
-    lowered = re.sub(r"[\u2018\u2019\u201c\u201d'\"]", "", lowered)
-    lowered = re.sub(r"\s+", " ", lowered).strip()
-    return lowered
-
-
-def verify_evidence_in_input(evidence: str, raw_input: str) -> bool:
-    """Return True if non-empty evidence quote corresponds to the user's input."""
-    cleaned = _normalize_text(evidence).strip(".,;:!? ")
-    if len(cleaned) < 2:
-        return False
-    normalized_input = _normalize_text(raw_input)
-    if cleaned in normalized_input:
-        return True
-    # Allow minor punctuation differences within short quotes
-    stripped_evidence = re.sub(r"[^\w\s]", "", cleaned)
-    stripped_input = re.sub(r"[^\w\s]", "", normalized_input)
-    return len(stripped_evidence) >= 3 and stripped_evidence in stripped_input
-
-
-def sanitize_unapproved_phone_numbers(
-    text: str,
-    raw_input: str,
-    approved_numbers: set[str],
-) -> str:
-    """Remove any unapproved phone numbers invented outside user text and approved KB."""
-    if not text:
-        return text
-
-    def _replace_match(match: re.Match[str]) -> str:
-        full = match.group(0)
-        digits_only = re.sub(r"\D", "", full)
-        if digits_only in approved_numbers:
-            return full
-        if digits_only and digits_only in re.sub(r"\D", "", raw_input):
-            return full
-        return "[unverified-number-removed]"
-
-    sanitized = _PHONE_MENTION_RE.sub(_replace_match, text)
-
-    def _replace_short(match: re.Match[str]) -> str:
-        num = match.group(0)
-        if num in approved_numbers or num in raw_input:
-            return num
-        # Only filter 3-digit emergency-like codes (e.g. 911, 999, 100) if preceded by helpline context
-        start = max(0, match.start() - 25)
-        ctx = sanitized[start : match.start()].lower()
-        if any(tok in ctx for tok in ("call", "dial", "helpline", "emergency", "number")):
-            return "[unverified-number-removed]"
-        return num
-
-    return _STANDALONE_SHORT_CODE_RE.sub(_replace_short, sanitized)
-
 
 @dataclass(frozen=True)
 class VerificationResult:
@@ -133,6 +81,7 @@ def _derive_confirmed_context(
     route: DomainRouteResult,
     explicit_location: str | None,
     manual_conditions: list[str] | None,
+    matcher: EvidenceMatcher | None = None,
 ) -> tuple[set[str], bool]:
     """Build deterministic context flags from verified input, location, and screening."""
     context: set[str] = set()
@@ -148,7 +97,7 @@ def _derive_confirmed_context(
             extraction
             and extraction.location_mentioned
             and extraction.location_scope in {"city_or_locality", "state"}
-            and verify_evidence_in_input(extraction.location_mentioned, raw_input)
+            and (matcher or EvidenceMatcher(raw_input)).matches(extraction.location_mentioned)
         )
     )
 
@@ -357,6 +306,7 @@ def verify_incident(
     current_date = today or dt.date.today()
     stages: list[VerificationStageResult] = []
     approved_numbers = {c.phone_number for c in kb.get_emergency_contacts(country)}
+    matcher = EvidenceMatcher(raw_input)
 
     # Stage 1 & 2: Input and schema validation already verified upstream
     stages.append(
@@ -386,15 +336,15 @@ def verify_incident(
     unmatched_count = 0
     if extraction is not None:
         for fact in extraction.facts:
-            matched = verify_evidence_in_input(fact.evidence, raw_input)
+            matched = matcher.matches(fact.evidence)
             if matched:
                 matched_count += 1
             else:
                 unmatched_count += 1
             verified_facts.append(
                 VerifiedFactItem(
-                    name=sanitize_unapproved_phone_numbers(fact.name, raw_input, approved_numbers),
-                    value=sanitize_unapproved_phone_numbers(fact.value, raw_input, approved_numbers),
+                    name=matcher.sanitize(fact.name, approved_numbers),
+                    value=matcher.sanitize(fact.value, approved_numbers),
                     evidence=fact.evidence,
                     evidence_verified_in_input=matched,
                     provenance="user_reported_via_gemini",
@@ -427,10 +377,10 @@ def verify_incident(
     verified_dangers: list[DangerIndicator] = []
     if extraction is not None:
         for danger in extraction.danger_indicators:
-            if danger.evidence and verify_evidence_in_input(danger.evidence, raw_input):
+            if danger.evidence and matcher.matches(danger.evidence):
                 verified_dangers.append(
                     DangerIndicator(
-                        indicator=sanitize_unapproved_phone_numbers(danger.indicator, raw_input, approved_numbers),
+                        indicator=matcher.sanitize(danger.indicator, approved_numbers),
                         severity=danger.severity,
                         evidence=danger.evidence,
                     )
@@ -450,14 +400,14 @@ def verify_incident(
     if extraction is not None:
         for item in extraction.contradictions:
             if not (
-                verify_evidence_in_input(item.evidence, raw_input)
-                and verify_evidence_in_input(item.user_reassurance, raw_input)
-                and verify_evidence_in_input(item.conflicting_danger, raw_input)
+                matcher.matches(item.evidence)
+                and matcher.matches(item.user_reassurance)
+                and matcher.matches(item.conflicting_danger)
             ):
                 continue
             verified_contradictions.append(
                 ContradictionFinding(
-                    description=sanitize_unapproved_phone_numbers(item.description, raw_input, approved_numbers),
+                    description=matcher.sanitize(item.description, approved_numbers),
                     user_reassurance=item.user_reassurance,
                     conflicting_danger=item.conflicting_danger,
                     evidence=item.evidence,
@@ -552,6 +502,7 @@ def verify_incident(
         route=route,
         explicit_location=explicit_location,
         manual_conditions=manual_conditions,
+        matcher=matcher,
     )
     if temporality in {"historical", "hypothetical", "negated"}:
         confirmed_context.add("historical_or_hypothetical_only")

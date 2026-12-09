@@ -13,6 +13,7 @@ from google.genai import types
 from pydantic import BaseModel, ConfigDict, Field
 
 from config import AppConfig, get_gemini_api_key
+from services.ai_resources import managed_client, schema_for
 from services.gemini_service import (
     GeminiService,
     GeminiServiceError,
@@ -129,19 +130,19 @@ def analyze_media_bundle(
     if not key:
         raise GeminiServiceError("GEMINI_MISSING_KEY", "Media analysis unavailable. Use text or manual guidance.")
     try:
-        client = GeminiService._default_client_factory(key, min(config.gemini_timeout_ms, 15000))
-        parts = [types.Part.from_text(text="Optional typed report (untrusted):\n" + text)]
-        for index, (data, mime) in enumerate(files, 1):
-            parts.append(types.Part.from_text(text=f"Attachment {index} ({mime}):"))
-            parts.append(types.Part.from_bytes(data=data, mime_type=mime))
-        generation_config = types.GenerateContentConfig(
-            system_instruction=INSTRUCTION,
-            response_mime_type="application/json",
-            response_json_schema=MediaBundle.model_json_schema(),
-            max_output_tokens=1800,
-            temperature=0.1,
-        )
-        response = _generate_media_response(config, client, parts, generation_config)
+        with managed_client(GeminiService._default_client_factory(key, min(config.gemini_timeout_ms, 15000))) as client:
+            parts = [types.Part.from_text(text="Optional typed report (untrusted):\n" + text)]
+            for index, (data, mime) in enumerate(files, 1):
+                parts.append(types.Part.from_text(text=f"Attachment {index} ({mime}):"))
+                parts.append(types.Part.from_bytes(data=data, mime_type=mime))
+            generation_config = types.GenerateContentConfig(
+                system_instruction=INSTRUCTION,
+                response_mime_type="application/json",
+                response_json_schema=schema_for(MediaBundle),
+                max_output_tokens=1800,
+                temperature=0.1,
+            )
+            response = _generate_media_response(config, client, parts, generation_config)
         if _is_safety_blocked(response):
             raise GeminiServiceError("GEMINI_SAFETY_BLOCKED", "Media could not be processed. Use manual guidance.")
         result = MediaBundle.model_validate(json.loads(response.text or ""))

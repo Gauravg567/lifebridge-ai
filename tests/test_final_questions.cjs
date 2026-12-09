@@ -1,12 +1,7 @@
 // Tests for deterministic presentation-only question filtering and risk styling.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const script = fs.readFileSync(path.join(__dirname, '../static/js/script.js'), 'utf8');
-const helper = script.split('// BEGIN final question helpers')[1].split('// END final question helpers')[0];
-const {compactQuestions,severityClass} = vm.runInNewContext(helper+'\n;({compactQuestions,severityClass})');
+const {compactQuestions,severityClass} = require('../static/js/incident_logic.js');
 const compact=(a,b,c,raw="I report that flooding is happening now. Two people need help.")=>Array.from(compactQuestions(a,b,c,raw));
 const flood={ai_analyzed:true,category:'flood',temporality:'current',immediate_danger:true,reported_facts:[{evidence_verified_in_input:true,evidence:'two people need help'}]};
 const count='How many people need rescue or help moving, including anyone with limited mobility?';

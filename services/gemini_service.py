@@ -17,6 +17,7 @@ from pydantic import ValidationError
 
 from config import AppConfig, get_gemini_api_key
 from schemas import GeminiIncidentExtraction
+from services.ai_resources import managed_client, schema_for
 
 _SAFETY_BLOCK_REASONS = {
     "SAFETY",
@@ -156,6 +157,35 @@ def _classify_api_error(exc: genai_errors.APIError) -> GeminiServiceError:
     )
 
 
+def _classify_generation_error(exc: Exception) -> GeminiServiceError:
+    """Map transient transport failures without exposing upstream exception text."""
+    if isinstance(exc, genai_errors.APIError):
+        return _classify_api_error(exc)
+    name = type(exc).__name__.lower()
+    if isinstance(exc, TimeoutError) or (not isinstance(exc, OSError) and "timeout" in name):
+        return GeminiServiceError(
+            code="GEMINI_TIMEOUT",
+            user_message="AI analysis timed out. You can still access essential emergency assistance below.",
+            http_status=504,
+            retryable=True,
+        )
+    if isinstance(exc, OSError) or name in {
+        "connecterror", "networkerror", "readerror", "writeerror", "remoteprotocolerror",
+    }:
+        return GeminiServiceError(
+            code="GEMINI_NETWORK_ERROR",
+            user_message="AI analysis could not reach the AI service. You can still access essential emergency assistance below.",
+            http_status=503,
+            retryable=True,
+        )
+    return GeminiServiceError(
+        code="GEMINI_UNEXPECTED_ERROR",
+        user_message="AI analysis is temporarily unavailable. You can still access essential emergency assistance below.",
+        http_status=503,
+        retryable=False,
+    )
+
+
 class GeminiService:
     """Client wrapper for structured Gemini extraction with safe fallback signaling."""
 
@@ -194,12 +224,18 @@ class GeminiService:
                 retryable=False,
             )
 
-        client = self._client_factory(api_key, self._config.gemini_timeout_ms)
+        with managed_client(self._client_factory(api_key, self._config.gemini_timeout_ms)) as client:
+            return self._extract_with_client(client, report_text, language, location)
+
+    def _extract_with_client(
+        self, client: genai.Client, report_text: str, language: str, location: str | None,
+    ) -> GeminiIncidentExtraction:
+        """Generate, retry and validate using the request-owned client."""
         prompt = _build_prompt(report_text=report_text, language=language, location=location)
         gen_config = types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION,
             response_mime_type="application/json",
-            response_json_schema=GeminiIncidentExtraction.model_json_schema(),
+            response_json_schema=schema_for(GeminiIncidentExtraction),
             temperature=self._config.gemini_temperature,
             max_output_tokens=self._config.gemini_max_output_tokens,
             http_options=types.HttpOptions(
@@ -218,57 +254,13 @@ class GeminiService:
                     contents=prompt,
                     config=gen_config,
                 )
-            except genai_errors.APIError as exc:
-                mapped = _classify_api_error(exc)
+            except Exception as exc:
+                mapped = _classify_generation_error(exc)
                 if mapped.retryable and attempt + 1 < max_attempts:
                     last_error = mapped
                     time.sleep(0.25)
                     continue
                 raise mapped from exc
-            except TimeoutError as exc:
-                mapped = GeminiServiceError(
-                    code="GEMINI_TIMEOUT",
-                    user_message="AI analysis timed out. You can still access essential emergency assistance below.",
-                    http_status=504,
-                    retryable=True,
-                )
-                if attempt + 1 < max_attempts:
-                    last_error = mapped
-                    time.sleep(0.25)
-                    continue
-                raise mapped from exc
-            except OSError as exc:
-                mapped = GeminiServiceError(
-                    code="GEMINI_NETWORK_ERROR",
-                    user_message="AI analysis could not reach the AI service. You can still access essential emergency assistance below.",
-                    http_status=503,
-                    retryable=True,
-                )
-                if attempt + 1 < max_attempts:
-                    last_error = mapped
-                    time.sleep(0.25)
-                    continue
-                raise mapped from exc
-            except Exception as exc:
-                err_name = type(exc).__name__.lower()
-                if "timeout" in err_name:
-                    mapped = GeminiServiceError(
-                        code="GEMINI_TIMEOUT",
-                        user_message="AI analysis timed out. You can still access essential emergency assistance below.",
-                        http_status=504,
-                        retryable=True,
-                    )
-                    if attempt + 1 < max_attempts:
-                        last_error = mapped
-                        time.sleep(0.25)
-                        continue
-                    raise mapped from exc
-                raise GeminiServiceError(
-                    code="GEMINI_UNEXPECTED_ERROR",
-                    user_message="AI analysis is temporarily unavailable. You can still access essential emergency assistance below.",
-                    http_status=503,
-                    retryable=False,
-                ) from exc
 
             if _is_safety_blocked(response):
                 raise GeminiServiceError(

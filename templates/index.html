@@ -243,6 +243,9 @@
       <p class="card-lead">AI observations are unconfirmed. Typed-report actions use your written details only.</p>
       <p id="media-result-category"></p>
       <p id="media-result-error" class="help-text" role="alert"></p>
+      <div id="media-result-observations" class="attachment-list"></div>
+      <p id="media-result-comparison"></p>
+      <p id="media-cross-comparison"></p>
       <div id="media-precautions-panel">
         <h3>Conditional general precautions</h3>
         <p id="media-guidance-note" class="help-text"></p>
@@ -251,11 +254,8 @@
       <p id="media-guidance-status" class="help-text" hidden></p>
       <div id="media-followup" class="followup-panel" hidden></div>
       <details id="media-evidence-details" class="compact-disclosure secondary-detail">
-        <summary>Media observations, risk graph &amp; uncertainty</summary>
+        <summary>Media risk graph &amp; uncertainty</summary>
         <div class="detail-content">
-          <div id="media-result-observations" class="attachment-list"></div>
-          <p id="media-result-comparison"></p>
-          <p id="media-cross-comparison"></p>
           <section class="media-intel" aria-labelledby="media-risk-heading">
             <h3 id="media-risk-heading">Media risk &amp; evidence graph</h3>
             <p class="help-text">Select a node for evidence. Links do not establish causation.</p>
@@ -375,6 +375,7 @@
   </footer>
 
   <script id="lifebridge-bootstrap" type="application/json">{{ bootstrap_json | safe }}</script>
+  <script src="{{ url_for('static', filename='js/incident_logic.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/script.js') }}" defer></script>
 </body>
 </html>

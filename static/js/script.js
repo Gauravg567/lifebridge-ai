@@ -1,6 +1,8 @@
 "use strict";
 
 (function () {
+  const {sameAttachments, reportedMediaContext, followupText, typedViewWithMedia,
+    compactQuestions, severityClass, requestJson} = globalThis.LifeBridgeLogic;
   function readBootstrapData() {
     const el = document.getElementById("lifebridge-bootstrap");
     if (!el || !el.textContent) {
@@ -60,9 +62,7 @@
   const assessmentNotices = document.getElementById("assessment-notices");
 
   function clearChildren(node) {
-    while (node.firstChild) {
-      node.removeChild(node.firstChild);
-    }
+    node.replaceChildren();
   }
 
   function isSafeHttpsUrl(url) {
@@ -209,52 +209,22 @@
   const mediaResultError = document.getElementById("media-result-error");
   let attachments = [];
   let mediaBusy = false;
-  let mediaController = null;
+  let activeController = null;
   const previewUrls = new Map();
   // Page-memory only. Never send cached AI observations to the text verifier.
   let lastMedia = null;
   let lastTypedSummary = "";
   let pendingFollowup = null;
 
-  // BEGIN reliability helpers (pure, covered by Node regression tests)
-  function sameAttachments(a, b) {
-    return a.length === b.length && a.every((file, index) => file === b[index]);
-  }
-  const reportedMediaContext = Object.freeze({
-    flood: "I report that flooding is happening now.",
-    fire: "I report that a fire or smoke emergency is happening now.",
-    trapped_structural: "I report that someone is trapped in an emergency now.",
-    medical_emergency: "I report that a medical emergency is happening now.",
-    road_accident: "I report that a road crash emergency is happening now.",
-    natural_disaster: "I report that a natural disaster emergency is happening now.",
-    public_safety_hazard: "I report that a public safety hazard is present now."
-  });
-  function followupText(original, answer, category, confirmed) {
-    if (original.trim()) return original.trim() + "\n\n" + answer.trim();
-    if (confirmed && Object.hasOwn(reportedMediaContext, category)) {
-      return reportedMediaContext[category] + "\n\n" + answer.trim();
-    }
-    return null;
-  }
-  function typedViewWithMedia(data, media) {
-    // A typed-only LOW label is not an all-clear for unassessed or potentially hazardous media.
-    const incomplete = !media || media.possible_category !== "unknown" ||
-      (media.observations || []).some(item => item.relevance !== "unrelated");
-    return {...data, media_context: true,
-      urgency: incomplete && ["low", "unknown"].includes(data.urgency) ? "unknown" : data.urgency,
-      urgency_advisory_note: (data.urgency_advisory_note || "") +
-        " This rating and checklist use typed reports only. Attachment evidence is not independently confirmed." +
-        (incomplete ? " Overall safety is not established." : "")};
-  }
-  // END reliability helpers
+
 
   const attachmentTypes = {jpg:"image",jpeg:"image",png:"image",webp:"image",wav:"audio",mp3:"audio",mpeg:"audio",mpga:"audio",ogg:"audio",opus:"audio"};
   const attachmentHelp = "Up to 3 files · 4 MB total · Photos 3 MB / audio 1.5 MB each.";
   function invalidateResults() {
     lastMedia = null; lastTypedSummary = ""; pendingFollowup = null;
     requestGeneration += 1;
-    if (mediaController) mediaController.abort();
-    mediaController = null; mediaBusy = false;
+    if (activeController) activeController.abort();
+    activeController = null; mediaBusy = false;
     loadingPanel.hidden = true; analyzeBtn.disabled = false; fallbackSubmitBtn.disabled = false;
     mediaResults.hidden = true; resultsSection.hidden = true;
     degradedPanel.hidden = true;
@@ -310,8 +280,8 @@
     refreshAttachments();
   });
   function cancelMedia() {
-    if (mediaController) mediaController.abort();
-    mediaController = null; mediaBusy = false; mediaResults.hidden = true; refreshAttachments();
+    if (activeController) activeController.abort();
+    activeController = null; mediaBusy = false; mediaResults.hidden = true; refreshAttachments();
   }
   clearBtn.addEventListener("click", function () {
     cancelMedia(); invalidateResults(); attachments = []; picker.value = ""; consent.checked = false;
@@ -326,56 +296,7 @@
   document.querySelectorAll(".sample-btn").forEach(button => button.addEventListener("click", function () { invalidateResults(); refreshAttachments(); }));
 
 
-  // BEGIN final question helpers
-  function normalizeQuestion(value) {
-    return String(value || "").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
-  }
-  function compactQuestions(typedQuestions, mediaQuestions, data, rawReport = "") {
-    const report = data || {};
-    // Only quotes matched to the typed input are eligible, not AI image observations.
-    const quotes = (report.reported_facts || []).filter(f => f.evidence_verified_in_input === true && typeof f.evidence === "string").map(f => normalizeQuestion(f.evidence));
-    const explicitCount = /^(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:people|persons?|adults?|children|kids?|men|women|individuals?)\s+(?:currently\s+)?need(?:s)?\s+(?:help|rescue|assistance)(?:\s|$)/;
-    const ambiguous = /\b(?:not|no|nobody|none|maybe|possibly|approximately|about|around|unknown|unclear|if|might|could|perhaps|guess|or|only|at least|at most|actually|instead|correction|previously|earlier|yesterday)\b/;
-    // Require a whole written sentence as well as a matching evidence quote. If the report
-    // contains corrections, ambiguity or multiple different count statements, keep the question.
-    const sentences = String(rawReport || "").split(/[.!?;\n]+/).map(normalizeQuestion).filter(Boolean);
-    const countClaims = sentences.filter(q => explicitCount.test(q) && !ambiguous.test(q));
-    const hasCount = report.ai_analyzed === true && !ambiguous.test(normalizeQuestion(rawReport)) && new Set(countClaims).size === 1 && quotes.some(q => explicitCount.test(q) && !ambiguous.test(q) && countClaims.some(claim => claim === q || claim.startsWith(q + " ")));
-    const isFlood = report.category === "flood";
-    const out = [], seen = new Set();
-    function add(question, fromMedia) {
-      if (typeof question !== "string" || !question.trim()) return;
-      let label = question.trim(), key = normalizeQuestion(label);
-      // These narrowly scoped patterns cover the actual static flood questions.
-      // Do not drop other questions merely because similar keywords occur.
-      if (isFlood && /^if already known is a dry (?:and )?safe route to (?:a )?higher (?:floor|ground) available$/.test(key)) {
-        label = "If already known, is a dry, safe route to a higher floor or higher ground available?";
-        key = "flood dry safe higher route";
-      } else if (/^how many people need rescue or help moving(?: including anyone with limited mobility)?$/.test(key)) {
-        if (hasCount) {
-          label = "Does anyone need help moving to safety, including anyone with limited mobility?"; key = "mobility assistance";
-        } else {label = "How many people need rescue or help moving, including anyone with limited mobility?"; key = "people count and mobility";}
-      } else if (/^does anyone need help moving to safety$/.test(key)) {
-        // Mobility is distinct from headcount. Preserve the question if not established.
-        if (isFlood && hasCount) {label = "Does anyone need help moving to safety, including anyone with limited mobility?"; key = "mobility assistance";}
-      } else if (/^does anyone currently need emergency assistance$/.test(key) && hasCount && report.temporality === "current" && report.immediate_danger === true) {
-        return;
-      } else if (fromMedia && /^is this happening now or is this older or illustrative material$/.test(key) && report.temporality === "current") {
-        // The written report may be current even if its image is old. Never conflate them.
-        label = "Do the attachments show this current incident, or are they older or illustrative?";
-        key = "attachment timing and relationship";
-      }
-      if (!seen.has(key)) {seen.add(key);out.push(label);}
-    }
-    (typedQuestions || []).forEach(q => add(q, false));
-    (mediaQuestions || []).forEach(q => add(q, true));
-    return out;
-  }
-  function severityClass(value) {
-    const s = String(value || "unknown").toLowerCase();
-    return "risk-level-" + (["critical", "high", "medium", "low", "unknown"].includes(s) ? s : "unknown");
-  }
-  // END final question helpers
+
 
   function renderFollowup(target, questions, withMedia, mediaCategory, allowUpdate = false) {
     clearChildren(target); target.hidden = !questions.length && !allowUpdate;
@@ -477,7 +398,8 @@
     guidanceStatus.hidden = precautions.length > 0 || Boolean(typedResult);
     guidanceStatus.textContent = data.typed_failed ? "Written assessment incomplete. Media actions withheld; use manual guidance." : "No separate media precautions available. If in immediate danger, call 112; use manual guidance.";
     document.getElementById("media-guidance-note").textContent = "Follow only if the stated conditions apply. Never delay emergency assistance.";
-    document.getElementById("media-evidence-details").open = !typedResult && !precautions.length && Boolean((data.observations || []).length);
+    document.getElementById("media-evidence-details").open = false;
+    observationList.hidden = !(data.observations || []).length;
     renderMediaGraph(data, files, precautions);
     precautions.forEach(function (item) {
       const card = document.createElement("article"); card.className = "attachment-observation";
@@ -501,31 +423,31 @@
     if (rawText.length > maxTextLength) { showFormError("Report is too long."); return; }
     const generation = ++requestGeneration;
     const files = attachments.slice();
-    mediaController = new AbortController();
-    const signal = mediaController.signal;
+    activeController = new AbortController();
+    const signal = activeController.signal;
     mediaBusy = true; refreshAttachments();
     loadingPanel.hidden = false; degradedPanel.hidden = true; resultsSection.hidden = true; mediaResults.hidden = true;
     analyzeBtn.disabled = true; fallbackSubmitBtn.disabled = false;
-    const body = new FormData(); body.append("content", rawText);
-    files.forEach(file => body.append("attachments", file, file.name));
-    async function requestJson(url, options) {
-      try {
-        const response = await fetch(url, {...options, signal});
-        return {status: response.status, body: await response.json()};
-      } catch (_err) { return {status: 0, body: null}; }
-    }
+    const safeRequest = (url, options) => requestJson(fetch, url, options, signal)
+      .catch(() => ({status: 0, body: null}));
     const prior = followup && followup.media;
     const reusable = prior && sameAttachments(prior.files, files);
-    const mediaPromise = reusable
-      ? Promise.resolve({status: 200, body: {...prior.data, relationship_to_text: "", reused_observations: true}})
-      : requestJson("/api/v1/media-bundle", {method:"POST",headers:{"X-Media-Consent":"yes"},body});
+    let mediaPromise;
+    if (reusable) {
+      mediaPromise = Promise.resolve({status: 200, body: {...prior.data, relationship_to_text: "", reused_observations: true}});
+    } else {
+      // Never construct a multipart body when observations are already available.
+      const body = new FormData(); body.append("content", rawText);
+      files.forEach(file => body.append("attachments", file, file.name));
+      mediaPromise = safeRequest("/api/v1/media-bundle", {method:"POST",headers:{"X-Media-Consent":"yes"},body});
+    }
     const payload = {input_type:"text", content:rawText, language:languageSelect.value, country:"IN"};
     if (locationInput.value.trim()) payload.location = locationInput.value.trim();
     // Separate text extraction preserves the existing typed-evidence boundary. Run both concurrently.
-    const textPromise = rawText ? requestJson("/api/v1/analyze", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}) : Promise.resolve(null);
+    const textPromise = rawText ? safeRequest("/api/v1/analyze", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}) : Promise.resolve(null);
     const [media, text] = await Promise.all([mediaPromise, textPromise]);
     if (generation !== requestGeneration) return;
-    mediaBusy = false; mediaController = null; refreshAttachments(); loadingPanel.hidden = true; analyzeBtn.disabled = false;
+    mediaBusy = false; activeController = null; refreshAttachments(); loadingPanel.hidden = true; analyzeBtn.disabled = false;
     const mediaSucceeded = media.status === 200 && media.body && media.body.request_status === "media_analysis";
     lastMedia = mediaSucceeded ? {files, data: media.body} : null;
     let typedResult = null;
@@ -1045,6 +967,7 @@
   if (analyzeForm) {
     analyzeForm.addEventListener("submit", function (event) {
       event.preventDefault();
+      if (analyzeBtn.disabled) return;
       showFormError("");
 
       const rawText = situationInput ? situationInput.value.trim() : "";
@@ -1065,6 +988,8 @@
       }
 
       const generation = ++requestGeneration;
+      activeController = new AbortController();
+      const signal = activeController.signal;
       loadingPanel.hidden = false;
       degradedPanel.hidden = true;
       resultsSection.hidden = true;
@@ -1083,18 +1008,14 @@
         payload.location = locVal;
       }
 
-      fetch("/api/v1/analyze", {
+      requestJson(fetch, "/api/v1/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-      })
-        .then(function (resp) {
-          return resp.json().then(function (body) {
-            return { status: resp.status, body: body };
-          });
-        })
+      }, signal)
         .then(function (res) {
           if (generation !== requestGeneration) return;
+          activeController = null;
           loadingPanel.hidden = true;
           analyzeBtn.disabled = false;
           fallbackSubmitBtn.disabled = false;
@@ -1118,6 +1039,7 @@
         })
         .catch(function () {
           if (generation !== requestGeneration) return;
+          activeController = null;
           loadingPanel.hidden = true;
           analyzeBtn.disabled = false;
           fallbackSubmitBtn.disabled = false;
@@ -1142,6 +1064,8 @@
         });
 
       const generation = ++requestGeneration;
+      activeController = new AbortController();
+      const signal = activeController.signal;
       loadingPanel.hidden = false;
       degradedPanel.hidden = true;
       resultsSection.hidden = true;
@@ -1157,18 +1081,14 @@
         payload.location = locVal;
       }
 
-      fetch("/api/v1/fallback", {
+      requestJson(fetch, "/api/v1/fallback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-      })
-        .then(function (resp) {
-          return resp.json().then(function (body) {
-            return { status: resp.status, body: body };
-          });
-        })
+      }, signal)
         .then(function (res) {
           if (generation !== requestGeneration) return;
+          activeController = null;
           loadingPanel.hidden = true;
           analyzeBtn.disabled = false;
           fallbackSubmitBtn.disabled = false;
@@ -1180,6 +1100,7 @@
         })
         .catch(function () {
           if (generation !== requestGeneration) return;
+          activeController = null;
           loadingPanel.hidden = true;
           analyzeBtn.disabled = false;
           fallbackSubmitBtn.disabled = false;
