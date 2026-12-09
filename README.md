@@ -1,9 +1,11 @@
 # LifeBridge AI — From Chaos to Verified Action
 
-> **Hackathon prototype | Text-first | India | Deployment: Vercel (pending)**
+> **Hackathon prototype | Multimodal | India | Deployed on Vercel**
+>
+> **[Live application](https://lifebridge-ai-one.vercel.app/) · [Public repository](https://github.com/Gauravg567/lifebridge-ai)**
 > Not a substitute for emergency responders or professional medical advice. In an emergency, contact 112 directly; do not wait for AI analysis.
 
-LifeBridge AI is a stateless, pan-India emergency and disaster decision-support web application built for the **PromptWars × Macbease** challenge (**"From Chaos to Action: The Gemini Life Bridge"**). It converts unstructured, informal, incomplete, and multilingual real-world incident reports into structured situational assessments and **action checklists screened by deterministic rules against a curated knowledge base** — while remaining usable through India's **112** emergency helpline and a **Gemini-free manual fallback mode** even if AI services fail or disconnect.
+LifeBridge AI is a stateless, pan-India emergency and disaster decision-support web application built for the **PromptWars × Macbease** challenge (**"From Chaos to Action: The Gemini Life Bridge"**). It converts unstructured, informal, incomplete, and multilingual incident reports, photographs and voice notes into structured situational assessments and **action checklists screened by deterministic rules against a curated knowledge base** — while remaining usable through India's **112** emergency helpline and a **Gemini-free manual fallback mode** even if AI services fail or disconnect.
 
 ---
 
@@ -25,8 +27,9 @@ People experiencing emergencies rarely write clean reports. Messages are messy, 
 2. **14-Stage Deterministic Verification Engine:** Gemini is used for structured extraction; final action instructions and verification status come from the backend, not free-form model advice. Backend verification checks input evidence quotes, sanitizes unauthorized phone numbers, resolves multi-hazard conflicts (e.g., suppressing earthquake "stay indoors" when active fire evacuation is needed), enforces source review expiry dates, and withholds regional actions if location applicability cannot be confirmed.
 3. **Risk Reasoning Graph (RRG):** Interactive visualization of reported danger indicators and advisory urgency; select a node to inspect its evidence.
 4. **Evidence Intelligence Graph:** Inspect matched report excerpts and the source references associated with approved actions. These are traceability views, not proof of causality or independent fact verification.
-5. **Next Best Questions:** Non-blocking safety-focused clarifications, with a reminder not to delay contacting emergency services.
+5. **Next Best Questions:** Non-blocking safety-focused clarifications and an experimental reassessment interface. Follow-up context retention for media-only incidents has a known defect; see limitations.
 6. **Resilience During AI Outages & Brief Disconnections:** Provides always-accessible click-to-call **112** (`tel:112`), immediate pre-Gemini safety screening, and a zero-AI **Manual Emergency Fallback** backed by preloaded curated pan-India guidance.
+7. **Multimodal evidence:** A unified attachment composer, local media previews, per-attachment relevance assessment, comparison with typed reports, and conditional source-linked precautions. Media observations remain explicitly unconfirmed.
 
 ---
 
@@ -34,6 +37,9 @@ People experiencing emergencies rarely write clean reports. Messages are messy, 
 
 ### Implemented (Current Prototype)
 - Unstructured text analysis (`POST /api/v1/analyze`) supporting English, Hindi (Devanagari), and Hinglish.
+- Multimodal analysis (`POST /api/v1/media-bundle`) of up to three attachments: JPEG/JPG, PNG, WebP images (3 MB each) and WAV, MP3, MPEG/MPGA audio, OGG/Opus audio (1.5 MB each), with a combined 4 MB attachment limit. MPEG video is not supported. File signatures and size are checked before Gemini processing.
+- Single Analyze Situation submission, individual removal, complete reset, consent before transmission, and local media previews. Image-only, audio-only and combined reports are supported.
+- Gemini assesses all attached media in one media request; a combined typed report also uses the separate text pipeline. Media relevance is assessed after submission, not before the API call; authenticity and AI-generation detection are not reliable capabilities.
 - Real Google Gemini integration via the official `google-genai` SDK (`gemini-3.5-flash-lite` default, configurable via `GEMINI_MODEL`) with strict JSON schema output.
 - Immediate pre-Gemini safety screening and contradiction detection (`services/safety_screen.py`).
 - 14-stage deterministic verification engine (`services/verifier.py`) with explicit statuses: `Source-supported`, `Needs confirmation`, `Unverified`, and `Verification unavailable`.
@@ -47,8 +53,8 @@ People experiencing emergencies rarely write clean reports. Messages are messy, 
 - Vercel deployment configuration (`vercel.json`, `.python-version`, `public/static/`) and optional container deployment (`Dockerfile`, non-root Python 3.12-slim, Gunicorn).
 
 ### Planned / Future Scope
-- Public Vercel deployment and end-to-end production testing.
-- Optional voice and image input modalities; not implemented in the text-only prototype.
+- Video and live traffic/weather feeds; not implemented.
+- Reliable follow-up context retention, media retry handling, and independently reviewed action-level evidence.
 - Additional regional Indian language packs beyond English, Hindi, and Hinglish.
 
 ---
@@ -56,19 +62,20 @@ People experiencing emergencies rarely write clean reports. Messages are messy, 
 ## 4. Architecture & Application Workflow
 
 ```text
-User Input (Text or Manual Category)
-  ├──► [Always Visible] National 112 Panel + Static Emergency Notice
-  │
-  ├──► Input Validation (bytes <= 32KB, chars <= 5000, UTF-8, 12-digit ID redaction)
-  ├──► Immediate Safety Screen (minimization contradictions, temporality, hazard cues)
-  ├──► Gemini Structured Extraction (one logical request with bounded retries, untrusted delimiters, Pydantic schema)
-  │        └── On API failure/outage ──► Safe Degraded Response + Safety Screen + Manual Fallback
-  ├──► Domain Router (config-driven multi-hazard normalization & out-of-vertical check)
-  ├──► 14-Stage Deterministic Verifier (evidence matching, phone sanitization, location scope,
-  │                                     prerequisites, hazard conflicts, source expiry check)
-  ├──► Action Generator (priority-sorted approved checklist, clarifications, limitations)
-  └──► Accessible Frontend Rendering (textContent, risk/evidence graphs, checklist, questions)
+User: text / photos / voice notes / combined inputs
+  ├── Always visible: 112 panel and manual fallback
+  ├── Text path: input validation and safety screening
+  │     └── Gemini structured extraction → domain routing
+  │         → deterministic verification → prioritized checklist
+  ├── Media path: consent, file count/size/signature validation
+  │     └── Gemini media bundle → relevance and unconfirmed observations
+  │         → category-level conditional precautions and evidence view
+  └── Dashboard: text assessment, media observations, comparison,
+      interactive risk/evidence nodes, questions and limitations
+      API failure → degraded notice and manual fallback
 ```
+
+The browser combines the presentation, not the evidence trust levels. The text verifier does not independently authenticate media, and media observations are never promoted to matched text quotes. A mixed submission normally requires two logical Gemini calls. Reassessment can resubmit attachments; unchanged-media caching is not implemented.
 
 ### Project Structure
 
@@ -98,6 +105,9 @@ lifebridge-ai/
 │   ├── gemini_service.py
 │   ├── input_validator.py
 │   ├── knowledge_service.py
+│   ├── media_input.py
+│   ├── media_service.py
+│   ├── media_bundle.py
 │   ├── safety_screen.py
 │   └── verifier.py
 ├── templates/
@@ -121,7 +131,7 @@ lifebridge-ai/
 
 ## 5. Verification Algorithm & Knowledge-Base Methodology
 
-### 14-Stage Deterministic Verification
+### 14-Stage Deterministic Verification (text path)
 1. Validate HTTP payload size, content type, and request schema.
 2. Validate structured extraction schema (or manual fallback request).
 3. Match extracted evidence quotes against normalized user text; flag unmatched claims.
@@ -139,7 +149,7 @@ lifebridge-ai/
 
 ### Reference Sources in the Curated Knowledge Base
 
-The source records carry review and expiry metadata. These fields are internal knowledge-base metadata, not external certification. Source-to-action mappings and precise supporting passages still require independent review.
+The uploaded knowledge base contains 29 action records, 11 source records and one national emergency contact. Review/expiry fields are internal metadata, not external certification. The preliminary audit found two reciprocal mapping mismatches (gas-leak guidance referencing `src_ndma_earthquake`, and electrical-infrastructure guidance referencing `src_ndma_sachet_flood`), broad homepage citations and unverified action-level applicability. Full independent expert review remains necessary. See [SOURCE_REVIEW.md](SOURCE_REVIEW.md) for the findings and suggested more specific references.
 - **Ministry of Home Affairs (MHA), Govt. of India — ERSS 112:** <https://www.mha.gov.in/emergency-response-support-system-erss>
 - **National Disaster Management Authority (NDMA) & SACHET:** <https://www.ndma.gov.in/> and <https://sachet.ndma.gov.in/>
 - **India Meteorological Department (IMD):** <https://mausam.imd.gov.in/>
@@ -197,13 +207,23 @@ bandit -r app.py config.py schemas.py services
 pip-audit -r requirements.txt
 ```
 
-### Observed Results (9 December 2026)
-- **Latest full Pytest run:** 63 passed, 1 failed. The only failure was the optional live Gemini integration test, with `[Errno 11001] getaddrinfo failed` during DNS resolution. All network-independent tests passed.
-- **Live Gemini:** The optional integration test passed earlier; the updated dashboard also rendered a successful live Gemini response for a fictional Hinglish flood report. Local connectivity was intermittent.
-- **Prior static checks:** Ruff passed, Bandit reported zero issues, and pip-audit reported no known vulnerabilities at the time of those runs. These checks do not constitute a security certification. Repeat on the final revision.
-- **Gitleaks v8.30.1:** Staged changes scanned with exit code 0 and no leaks found before this README revision. Repeat before committing. Ignored virtual environment files are not part of the staged scan.
-- **Repository preflight:** 37 tracked files, approximately 0.354 MB before this documentation revision; one local/remote-tracking branch (`main`).
-- **Deployment and accessibility:** Production smoke tests and automated accessibility audits remain pending.
+### Observed Results (9–10 December 2026, IST)
+
+| Check | Observed result |
+|---|---|
+| Network-independent pytest suite, final upgrade | 98 passed, 1 deselected (1.67 s) |
+| Ruff | All checks passed |
+| Bandit | No findings in 3,004 lines scanned |
+| Gitleaks history scan | No leaks detected in 3 commits |
+| Tracked file size before documentation update | 45 files; 0.418 MiB |
+| Branch | `main` |
+| Vercel deployment | Production Ready, commit `09cd6d1`, 13 s build |
+| Live text, image, MP3, MPEG and mixed inputs | Successful examples observed during development |
+| Final live media reliability | Intermittent upstream errors (HTTP 503); not fully validated |
+| Final follow-up context | Known failure on media-first reports |
+| Public homepage | Accessible at the stable Vercel URL |
+
+The optional live Gemini test was excluded from the latest automated run; it passed on an earlier revision but also encountered DNS failures during development. The recorded results are not a claim of full end-to-end coverage or security certification. An automated accessibility audit and final dependency audit are not established for the final revision.
 
 ---
 
@@ -220,7 +240,7 @@ Targeting WCAG 2.2 Level AA practices:
 
 ## 9. Vercel Deployment
 
-**Deployment status:** Prepared locally; public deployment and production verification pending.
+**Deployment status:** Production deployment Ready at commit `09cd6d1` (before this documentation update). The stable public homepage was independently accessible; live interactive validation is partial.
 
 The Flask app exports `app = create_app()` from root `app.py`. Vercel can detect Flask and run it as a Python function. `.python-version` specifies Python 3.12; `vercel.json` configures function duration and required data/template inclusion. `public/static/` contains copies of the original local static assets.
 
@@ -240,7 +260,7 @@ Copy-Item -Path static\* -Destination public\static -Recurse -Force
 
 Official deployment guide: <https://vercel.com/docs/frameworks/backend/flask>.
 
-**Deployed URL:** Pending successful deployment and smoke testing.
+**Stable public URL:** <https://lifebridge-ai-one.vercel.app/>
 
 ---
 
@@ -252,6 +272,9 @@ Official deployment guide: <https://vercel.com/docs/frameworks/backend/flask>.
 - **Instance-Local Rate Limiting:** In-memory sliding-window throttling is instance-local, not a global rate limit. Serverless scaling can bypass per-instance limits; public abuse and API quota exhaustion remain risks. Hosting and Gemini usage are subject to provider limits and potential charges.
 - **Limited Offline Resilience:** First-time page access and Gemini AI analysis require internet connectivity; only previously loaded 112 contact info and baseline manual fallback guidance remain usable during temporary disconnections.
 - **Verification scope:** A matched quote is not proof of a correct interpretation, and internal source mappings do not guarantee clinical or emergency applicability. This prototype needs independent expert review before real-world emergency use.
-- **Unexecuted checks:** Vercel production verification and automated axe-core/Lighthouse browser audits remain pending.
-- **Input scope:** Text only; voice, photos, video and live feeds are not implemented.
-- **Privacy:** Avoid submitting real personal or medical details in demonstrations. Gemini processes submitted report text; redaction is limited and does not guarantee anonymization.
+- **Unexecuted checks:** Full final production functional regression, automated accessibility audits, and independent action-level safety validation remain pending.
+- **Input scope:** Text, photographs and uploaded voice notes; video, live microphone recording and live external data feeds are not implemented.
+- **Known reassessment defect:** Following a media-only incident, short follow-up answers may be classified as standalone non-emergency text, while media reanalysis fails with `GEMINI_UPSTREAM_UNAVAILABLE` (503). A displayed LOW text urgency does not establish overall safety. Do not rely on follow-up output to decide whether a hazard has ended. For demonstrations use a complete fictional report, and use manual fallback if AI fails. A corrective patch and regression tests are required before dependable reassessment.
+- **Media authenticity:** No independent authentication, reliable AI-image detection, or proof of a shared incident across attachments. Agreement is consistency, not verification.
+- **Sources and live alerts:** No live alert retrieval or independent incident verification. Source review metadata and rule checks do not guarantee that every action is appropriate.
+- **Privacy:** Avoid submitting real personal or medical details in demonstrations. Gemini processes submitted text and consented attachments; files may contain private information and metadata, and limited redaction does not guarantee anonymization. No durable incident storage is intended by the application; provider processing is subject to provider terms.
